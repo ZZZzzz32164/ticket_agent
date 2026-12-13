@@ -6,6 +6,9 @@
 
 技术栈：**Python · FastAPI · SQLAlchemy(SQLite/MySQL) · Vue3 + Element Plus · DeepSeek API · pytest · Docker**
 
+> 📎 **完整证据链**：简历/README 里每个数字对应的代码位置、原始输出与复现命令见 [docs/EVIDENCE.md](docs/EVIDENCE.md)；
+> 一键自检：`python -m scripts.verify_evidence`（可选 `--tests` 真实跑测试、`--live` 校验运行中的服务）。
+
 ![工单工作台](docs/shot_board.png)
 ![AI 建议回复与引用溯源](docs/shot_detail.png)
 ![运营报表](docs/shot_report.png)

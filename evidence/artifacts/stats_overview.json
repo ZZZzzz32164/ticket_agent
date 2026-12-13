@@ -1,0 +1,47 @@
+{
+  "captured_at": "2026-12-13T20:08:18",
+  "health": {
+    "status": "ok",
+    "service": "ticket_agent",
+    "llm": true
+  },
+  "stats_overview": {
+    "total": 26,
+    "open": 16,
+    "closed": 10,
+    "today_new": 4,
+    "auto_resolved": 6,
+    "auto_resolve_rate": 0.6,
+    "suggest_count": 13,
+    "adopt_count": 9,
+    "adopt_rate": 0.6923,
+    "avg_agent_latency_ms": 1482,
+    "avg_handle_hours": 22.3,
+    "by_status": {
+      "closed": 10,
+      "escalated": 3,
+      "new": 2,
+      "processing": 8,
+      "waiting_customer": 3
+    },
+    "by_category": {
+      "exchange": 2,
+      "invoice": 4,
+      "logistics": 4,
+      "other": 3,
+      "quality": 6,
+      "refund": 7
+    },
+    "by_priority": {
+      "high": 8,
+      "low": 6,
+      "normal": 6,
+      "urgent": 6
+    },
+    "by_decision": {
+      "auto": 6,
+      "escalate": 3,
+      "suggest": 17
+    }
+  }
+}
