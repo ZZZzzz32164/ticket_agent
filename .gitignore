@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+
+# 本地数据与密钥（不提交）
+.env
+data/*.db
+data/*.db-journal
+docs/dom.html
+
+# 系统
+.DS_Store
+Thumbs.db

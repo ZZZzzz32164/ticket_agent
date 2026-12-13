@@ -1,0 +1,17 @@
+services:
+  app:
+    build: .
+    container_name: ticket_agent
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: sqlite:////app/data/ticket_agent.db
+      JWT_SECRET: ${JWT_SECRET:-dev-secret-change-me}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-chat}
+      LLM_ENABLED: ${LLM_ENABLED:-1}
+      AUTO_CONFIDENCE: ${AUTO_CONFIDENCE:-0.80}
+      AUTO_MAX_AMOUNT: ${AUTO_MAX_AMOUNT:-300}
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped

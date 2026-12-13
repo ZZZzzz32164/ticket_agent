@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>客服工单智能处理平台</title>
+<script>
+  // 调试期错误兜底：JS 异常直接显示在页面上，便于无控制台环境下定位
+  window.addEventListener("error", function (e) {
+    var d = document.createElement("pre");
+    d.style.cssText = "position:fixed;top:0;left:0;right:0;z-index:99999;background:#fef2f2;color:#b91c1c;padding:10px 14px;margin:0;font-size:12px;white-space:pre-wrap";
+    d.textContent = "JS ERROR: " + (e.message || e.type) + " @ " + (e.filename || "") + ":" + (e.lineno || "");
+    (document.body || document.documentElement).appendChild(d);
+  });
+</script>
+<link rel="stylesheet" href="/static/vendor/element-plus.css" />
+<style>
+  :root {
+    --el-color-primary: #4f46e5;
+    --brand: #4f46e5;
+    --brand-dark: #3730a3;
+    --ink: #1f2937;
+    --muted: #6b7280;
+    --line: #e5e7eb;
+    --bg: #f5f6fa;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; height: 100%; background: var(--bg); color: var(--ink);
+    font-family: "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, "Segoe UI", sans-serif; }
+  [v-cloak] { display: none; }
+  #app { height: 100%; }
+
+  /* ---------- 登录 ---------- */
+  .login-wrap { height: 100%; display: grid; grid-template-columns: 1.1fr 1fr; }
+  .login-hero { background: linear-gradient(140deg, #312e81 0%, #4f46e5 55%, #7c3aed 100%);
+    color: #fff; padding: 64px; display: flex; flex-direction: column; justify-content: center; }
+  .login-hero h1 { font-size: 34px; margin: 0 0 12px; letter-spacing: 1px; }
+  .login-hero p { opacity: .82; line-height: 1.9; font-size: 15px; max-width: 420px; }
+  .login-hero .pills { margin-top: 34px; display: flex; gap: 10px; flex-wrap: wrap; }
+  .login-hero .pills span { border: 1px solid rgba(255,255,255,.35); border-radius: 999px; padding: 6px 14px; font-size: 13px; }
+  .login-panel { display: flex; align-items: center; justify-content: center; }
+  .login-card { width: 380px; background: #fff; border-radius: 18px; padding: 34px 32px;
+    box-shadow: 0 24px 60px rgba(31, 41, 55, .12); }
+  .login-card h2 { margin: 0 0 4px; font-size: 22px; }
+  .login-card .sub { color: var(--muted); font-size: 13px; margin-bottom: 22px; }
+  .demo-users { margin-top: 18px; border-top: 1px dashed var(--line); padding-top: 14px; }
+  .demo-users .row { display: flex; align-items: center; justify-content: space-between; font-size: 13px;
+    color: var(--muted); padding: 5px 0; cursor: pointer; }
+  .demo-users .row:hover { color: var(--brand); }
+  @media (max-width: 900px) { .login-wrap { grid-template-columns: 1fr; } .login-hero { display: none; } }
+
+  /* ---------- 主框架 ---------- */
+  .app-shell { height: 100%; }
+  .sidebar { background: #111827; color: #9ca3af; padding: 20px 14px; display: flex; flex-direction: column; }
+  .logo { color: #fff; font-size: 17px; font-weight: 700; padding: 6px 12px 22px; letter-spacing: .5px; }
+  .logo small { display: block; color: #6b7280; font-weight: 400; font-size: 11px; margin-top: 4px; }
+  .nav-item { display: flex; align-items: center; gap: 10px; padding: 11px 14px; border-radius: 10px;
+    cursor: pointer; font-size: 14px; margin-bottom: 4px; transition: all .15s; }
+  .nav-item:hover { background: #1f2937; color: #e5e7eb; }
+  .nav-item.active { background: var(--brand); color: #fff; }
+  .sidebar .spacer { flex: 1; }
+  .side-user { border-top: 1px solid #1f2937; padding-top: 14px; font-size: 13px; color: #6b7280; }
+  .side-user b { color: #e5e7eb; display: block; font-size: 14px; margin-bottom: 2px; }
+
+  .topbar { background: #fff; border-bottom: 1px solid var(--line); display: flex; align-items: center;
+    justify-content: space-between; padding: 0 26px; }
+  .topbar .crumb { font-size: 15px; font-weight: 600; }
+  .topbar .crumb small { font-weight: 400; color: var(--muted); margin-left: 8px; font-size: 12px; }
+  .main { padding: 22px 26px 34px; overflow: auto; }
+
+  /* ---------- 卡片 / 统计 ---------- */
+  .stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 18px; }
+  .stat-card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; }
+  .stat-card .label { color: var(--muted); font-size: 13px; }
+  .stat-card .value { font-size: 28px; font-weight: 700; margin-top: 6px; font-variant-numeric: tabular-nums; }
+  .stat-card .hint { font-size: 12px; color: #9ca3af; margin-top: 4px; }
+  .panel { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; }
+  .panel + .panel { margin-top: 16px; }
+  .panel-title { font-size: 15px; font-weight: 600; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; }
+  .toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+  .toolbar .el-input { width: 220px; }
+  .toolbar .el-select { width: 130px; }
+  .grow { flex: 1; }
+
+  .ticket-title { cursor: pointer; font-weight: 600; color: var(--ink); }
+  .ticket-title:hover { color: var(--brand); }
+  .muted { color: var(--muted); font-size: 12px; }
+
+  /* ---------- 详情抽屉 ---------- */
+  .detail-head h3 { margin: 0 0 6px; font-size: 18px; }
+  .detail-meta { display: flex; gap: 16px; flex-wrap: wrap; color: var(--muted); font-size: 12.5px; margin-bottom: 12px; }
+  .actions-row { display: flex; gap: 8px; flex-wrap: wrap; padding: 12px 0; border-top: 1px solid var(--line);
+    border-bottom: 1px solid var(--line); margin-bottom: 8px; }
+  .msg-list { max-height: 42vh; overflow: auto; padding: 6px 2px; }
+  .msg { display: flex; margin: 12px 0; }
+  .msg.mine { justify-content: flex-end; }
+  .bubble { max-width: 78%; border-radius: 12px; padding: 10px 13px; font-size: 13.5px; line-height: 1.7; background: #f3f4f6; white-space: pre-wrap; }
+  .msg.mine .bubble { background: #eef2ff; }
+  .msg.ai .bubble { background: #ecfdf5; border: 1px dashed #6ee7b7; }
+  .bubble .who { font-size: 11.5px; color: var(--muted); margin-bottom: 4px; }
+  .cites { margin-top: 8px; padding-top: 6px; border-top: 1px dashed #d1d5db; font-size: 11.5px; color: #6b7280; }
+  .cites span { display: inline-block; background: #fff; border: 1px solid var(--line); border-radius: 6px;
+    padding: 1px 7px; margin: 2px 4px 0 0; }
+  .suggest-card { border: 1px solid #c7d2fe; background: #f5f7ff; border-radius: 12px; padding: 14px; margin: 10px 0; }
+  .suggest-card .reason { color: #4338ca; font-size: 12.5px; margin: 6px 0 10px; }
+  .reply-box { margin-top: 12px; }
+  .reply-box .el-textarea { margin-bottom: 8px; }
+  .bars .bar-row { display: grid; grid-template-columns: 96px 1fr 40px; align-items: center; gap: 10px; margin: 9px 0; font-size: 12.5px; }
+  .bar-track { height: 10px; background: #eef0f6; border-radius: 6px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 6px; background: linear-gradient(90deg, #6366f1, #8b5cf6); }
+  .kb-hit { border-left: 3px solid var(--brand); background: #fafaff; padding: 8px 12px; margin: 8px 0; border-radius: 0 8px 8px 0; font-size: 13px; }
+  .kb-hit .score { color: var(--brand); font-weight: 600; margin-right: 8px; }
+  pre.snippet { white-space: pre-wrap; word-break: break-word; margin: 6px 0 0; font-family: inherit; color: #4b5563; font-size: 12.5px; }
+</style>
+</head>
+<body>
+<div id="app" v-cloak>
+
+  <!-- ================= 登录 ================= -->
+  <div v-if="!token" class="login-wrap">
+    <div class="login-hero">
+      <h1>客服工单智能处理平台</h1>
+      <p>AI 先分类、先起草，人只做确认。覆盖工单受理、分派、政策检索、建议回复、转人工决策与运营报表的完整业务闭环。</p>
+      <div class="pills">
+        <span>意图识别</span><span>情绪感知</span><span>政策知识库检索</span>
+        <span>引用可溯源</span><span>置信度兜底</span><span>转人工决策</span>
+      </div>
+      <p style="margin-top:30px;font-size:12.5px;opacity:.65">演示数据为模拟售后工单；所有 AI 结论均标注依据与置信度，低置信度自动转人工。</p>
+    </div>
+    <div class="login-panel">
+      <div class="login-card">
+        <h2>{{ registerMode ? '注册客户账号' : '登录' }}</h2>
+        <div class="sub">{{ registerMode ? '注册后可以提交并跟踪自己的工单' : '演示账号密码均为 123456' }}</div>
+        <el-form @submit.prevent>
+          <el-form-item>
+            <el-input v-model="loginForm.username" placeholder="用户名" size="large"></el-input>
+          </el-form-item>
+          <el-form-item>
+            <el-input v-model="loginForm.password" type="password" placeholder="密码" size="large" show-password @keyup.enter="submitLogin"></el-input>
+          </el-form-item>
+          <el-form-item v-if="registerMode">
+            <el-input v-model="loginForm.name" placeholder="昵称（选填）" size="large"></el-input>
+          </el-form-item>
+          <el-button type="primary" size="large" style="width:100%" :loading="loginLoading" @click="submitLogin">
+            {{ registerMode ? '注册并登录' : '登录' }}
+          </el-button>
+        </el-form>
+        <div style="text-align:center;margin-top:12px;font-size:12.5px">
+          <a style="color:var(--brand);cursor:pointer" @click="registerMode = !registerMode">
+            {{ registerMode ? '已有账号，去登录' : '没有账号？注册客户账号' }}
+          </a>
+        </div>
+        <div class="demo-users">
+          <div class="row" v-for="d in demoUsers" :key="d.username" @click="fillDemo(d)">
+            <span>{{ d.label }}</span><span>{{ d.username }}</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 主框架 ================= -->
+  <el-container v-else class="app-shell">
+    <el-aside width="220px" class="sidebar">
+      <div class="logo">AI 客服工单台<small>Ticket Agent · Demo</small></div>
+      <div v-for="m in menus" :key="m.key" class="nav-item" :class="{active: view===m.key}" @click="switchView(m.key)">
+        <span style="font-size:16px">{{ m.icon }}</span><span>{{ m.label }}</span>
+      </div>
+      <div class="spacer"></div>
+      <div class="side-user">
+        <b>{{ user.name }}</b>
+        {{ roleText }} · {{ user.username }}
+        <div style="margin-top:10px"><el-button size="small" plain @click="logout">退出登录</el-button></div>
+      </div>
+    </el-aside>
+
+    <el-container direction="vertical">
+      <div class="topbar" style="height:60px">
+        <div class="crumb">{{ currentMenu.label }}<small>{{ currentMenu.hint }}</small></div>
+        <div style="display:flex;align-items:center;gap:10px">
+          <el-tag size="small" effect="plain">{{ roleText }}</el-tag>
+          <span class="muted">LLM：{{ health.llm ? '在线' : '未配置（规则兜底）' }}</span>
+        </div>
+      </div>
+
+      <div class="main">
+        <!-- ========== 工作台 ========== -->
+        <div v-show="view==='board'">
+          <div class="stat-grid" v-if="isStaff">
+            <div class="stat-card" v-for="s in statCards" :key="s.label">
+              <div class="label">{{ s.label }}</div>
+              <div class="value">{{ s.value }}</div>
+              <div class="hint">{{ s.hint }}</div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-title">
+              <span>工单列表 <span class="muted">共 {{ total }} 条</span></span>
+              <el-button v-if="!isStaff" type="primary" @click="createVisible = true">+ 新建工单</el-button>
+            </div>
+            <div class="toolbar">
+              <el-select v-model="filters.status" placeholder="状态" clearable @change="loadTickets(1)">
+                <el-option v-for="(v,k) in STATUS" :key="k" :label="v" :value="k"></el-option>
+              </el-select>
+              <el-select v-model="filters.category" placeholder="分类" clearable @change="loadTickets(1)">
+                <el-option v-for="(v,k) in CATEGORY" :key="k" :label="v" :value="k"></el-option>
+              </el-select>
+              <el-select v-model="filters.priority" placeholder="优先级" clearable @change="loadTickets(1)">
+                <el-option v-for="(v,k) in PRIORITY" :key="k" :label="v" :value="k"></el-option>
+              </el-select>
+              <el-input v-model="filters.q" placeholder="搜索标题 / 内容 / 订单号" clearable @keyup.enter="loadTickets(1)"></el-input>
+              <el-checkbox v-if="isStaff" v-model="filters.mine" @change="loadTickets(1)">只看我的</el-checkbox>
+              <el-button @click="loadTickets(1)">查询</el-button>
+              <el-button text @click="resetFilters">重置</el-button>
+            </div>
+
+            <el-table :data="tickets" v-loading="loadingTickets" stripe size="default" empty-text="暂无工单">
+              <el-table-column prop="id" label="ID" width="62"></el-table-column>
+              <el-table-column label="标题" min-width="220">
+                <template #default="{ row }">
+                  <span class="ticket-title" @click="openTicket(row.id)">{{ row.title }}</span>
+                  <div class="muted">{{ row.customer_name }} · 订单 {{ row.order_no || '—' }}</div>
+                </template>
+              </el-table-column>
+              <el-table-column label="分类" width="88">
+                <template #default="{ row }"><el-tag size="small" effect="plain">{{ CATEGORY[row.category] || row.category }}</el-tag></template>
+              </el-table-column>
+              <el-table-column label="优先级" width="80">
+                <template #default="{ row }">
+                  <el-tag size="small" :type="PRIORITY_TYPE[row.priority]" effect="dark">{{ PRIORITY[row.priority] || row.priority }}</el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column label="状态" width="112">
+                <template #default="{ row }">
+                  <el-tag size="small" :type="STATUS_TYPE[row.status]" effect="plain">{{ STATUS[row.status] }}</el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column label="AI 决策" width="100">
+                <template #default="{ row }">
+                  <el-tooltip :content="'置信度 ' + Math.round((row.ai_confidence||0)*100) + '%'">
+                    <el-tag size="small" :type="DECISION_TYPE[row.ai_decision]" effect="light">{{ DECISION[row.ai_decision] || '—' }}</el-tag>
+                  </el-tooltip>
+                </template>
+              </el-table-column>
+              <el-table-column prop="assignee_name" label="处理人" width="90">
+                <template #default="{ row }">{{ row.assignee_name || '未分派' }}</template>
+              </el-table-column>
+              <el-table-column label="创建时间" width="132">
+                <template #default="{ row }"><span class="muted">{{ fmt(row.created_at) }}</span></template>
+              </el-table-column>
+              <el-table-column label="" width="76" align="right">
+                <template #default="{ row }"><el-button size="small" text type="primary" @click="openTicket(row.id)">详情</el-button></template>
+              </el-table-column>
+            </el-table>
+            <div style="display:flex;justify-content:flex-end;margin-top:14px">
+              <el-pagination background layout="prev, pager, next, sizes, total" :total="total"
+                v-model:page-size="filters.pageSize" :page-sizes="[10,20,50]" v-model:current-page="filters.page"
+                @current-change="loadTickets" @size-change="loadTickets(1)"></el-pagination>
+            </div>
+          </div>
+        </div>
+
+        <!-- ========== 报表 ========== -->
+        <div v-show="view==='report'">
+          <div class="stat-grid">
+            <div class="stat-card" v-for="s in statCards" :key="'r'+s.label">
+              <div class="label">{{ s.label }}</div><div class="value">{{ s.value }}</div><div class="hint">{{ s.hint }}</div>
+            </div>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+            <div class="panel">
+              <div class="panel-title">分类分布</div>
+              <div class="bars">
+                <div class="bar-row" v-for="k in Object.keys(overview.by_category || {})" :key="k">
+                  <span>{{ CATEGORY[k] || k }}</span>
+                  <div class="bar-track"><div class="bar-fill" :style="{width: pct(overview.by_category[k], maxOf(overview.by_category))}"></div></div>
+                  <span style="text-align:right">{{ overview.by_category[k] }}</span>
+                </div>
+              </div>
+            </div>
+            <div class="panel">
+              <div class="panel-title">状态分布</div>
+              <div class="bars">
+                <div class="bar-row" v-for="k in Object.keys(overview.by_status || {})" :key="k">
+                  <span>{{ STATUS[k] || k }}</span>
+                  <div class="bar-track"><div class="bar-fill" :style="{width: pct(overview.by_status[k], maxOf(overview.by_status))}"></div></div>
+                  <span style="text-align:right">{{ overview.by_status[k] }}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="panel" style="margin-top:16px">
+            <div class="panel-title">近 7 日工单趋势</div>
+            <div class="bars">
+              <div class="bar-row" v-for="d in daily" :key="d.date" style="grid-template-columns:96px 1fr 1fr 1fr">
+                <span>{{ d.date.slice(5) }}</span>
+                <div><div class="muted" style="font-size:11px">新增 {{ d.created }}</div>
+                  <div class="bar-track"><div class="bar-fill" :style="{width: pct(d.created, maxDaily)}"></div></div></div>
+                <div><div class="muted" style="font-size:11px">关闭 {{ d.closed }}</div>
+                  <div class="bar-track"><div class="bar-fill" style="background:linear-gradient(90deg,#10b981,#34d399)" :style="{width: pct(d.closed, maxDaily)}"></div></div></div>
+                <span></span>
+              </div>
+            </div>
+            <div class="muted" style="margin-top:10px;font-size:12px">
+              平均响应 {{ overview.avg_agent_latency_ms }} ms · 平均处理时长 {{ overview.avg_handle_hours }} h ·
+              AI 建议采纳率 {{ percent(overview.adopt_rate) }} · 自动解决率 {{ percent(overview.auto_resolve_rate) }}
+            </div>
+          </div>
+        </div>
+
+        <!-- ========== 知识库 ========== -->
+        <div v-show="view==='kb'">
+          <div class="panel">
+            <div class="panel-title"><span>售后政策知识库 <span class="muted">{{ docs.length }} 篇文档</span></span>
+              <el-tag size="small" effect="plain">BM25 召回 · 引用可溯源</el-tag></div>
+            <div class="toolbar">
+              <el-input v-model="kbQuery" placeholder="输入客户问题，例如：退款几天到账？" style="width:420px" @keyup.enter="doKbSearch"></el-input>
+              <el-button type="primary" @click="doKbSearch">检索</el-button>
+              <span class="muted">用于验证检索质量：分数越高越相关</span>
+            </div>
+            <div v-if="kbHits.length">
+              <div class="kb-hit" v-for="h in kbHits" :key="h.chunk_id">
+                <span class="score">{{ h.score }}</span>
+                <b>{{ h.doc_title }}</b>
+                <pre class="snippet">{{ h.text }}</pre>
+              </div>
+            </div>
+            <el-table v-if="docs.length" :data="docs" size="small" style="margin-top:12px">
+              <el-table-column prop="title" label="文档"></el-table-column>
+              <el-table-column prop="chars" label="字数" width="90"></el-table-column>
+              <el-table-column prop="chunks" label="分块数" width="90"></el-table-column>
+            </el-table>
+          </div>
+        </div>
+      </div>
+    </el-container>
+  </el-container>
+
+  <!-- ================= 工单详情 ================= -->
+  <el-drawer v-model="drawer" size="58%" :with-header="false" destroy-on-close>
+    <div v-if="current" class="detail-head">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
+        <h3>#{{ current.id }} {{ current.title }}</h3>
+        <el-tag :type="STATUS_TYPE[current.status]" effect="dark">{{ STATUS[current.status] }}</el-tag>
+      </div>
+      <div class="detail-meta">
+        <span>客户：{{ current.customer_name }}</span>
+        <span>订单：{{ current.order_no || '—' }}</span>
+        <span>金额：{{ current.amount ? '¥' + current.amount : '—' }}</span>
+        <span>创建：{{ fmt(current.created_at) }}</span>
+        <span>处理人：{{ current.assignee_name || '未分派' }}</span>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px">
+        <el-tag size="small" effect="plain">分类 {{ CATEGORY[current.category] }}</el-tag>
+        <el-tag size="small" :type="PRIORITY_TYPE[current.priority]" effect="light">优先级 {{ PRIORITY[current.priority] }}</el-tag>
+        <el-tag v-if="current.ai_emotion" size="small" effect="plain">情绪 {{ EMOTION[current.ai_emotion] || current.ai_emotion }}</el-tag>
+        <el-tag size="small" type="success" effect="plain">置信度 {{ Math.round((current.ai_confidence||0)*100) }}%</el-tag>
+        <el-tag size="small" :type="DECISION_TYPE[current.ai_decision]" effect="light">AI 决策 {{ DECISION[current.ai_decision] || '—' }}</el-tag>
+      </div>
+
+      <div class="actions-row" v-if="isStaff">
+        <el-button type="primary" :loading="suggestLoading" @click="runSuggest">✦ AI 建议回复</el-button>
+        <el-button v-if="!current.assignee_id" @click="claim">认领工单</el-button>
+        <el-select v-if="isSupervisor || isStaff" v-model="assigneeTo" placeholder="分派给…" size="small" style="width:150px" @change="assignTo">
+          <el-option v-for="u in staffUsers" :key="u.id" :label="u.name" :value="u.id"></el-option>
+        </el-select>
+        <el-button v-for="st in nextStatuses" :key="st" size="small" @click="changeStatus(st)">{{ STATUS[st] }}</el-button>
+      </div>
+      <div class="actions-row" v-if="!isStaff">
+        <el-button v-if="current.status==='waiting_customer'" type="primary" @click="changeStatus('closed')">确认解决并关闭</el-button>
+        <el-button v-if="current.status==='closed'" @click="rateVisible = true">评价服务</el-button>
+      </div>
+
+      <div class="msg-list">
+        <div v-for="m in current.messages" :key="m.id" class="msg"
+             :class="{ mine: m.sender_type==='agent', ai: m.sender_type==='ai' }">
+          <div class="bubble">
+            <div class="who">{{ m.sender_name || (m.sender_type==='customer' ? '客户' : m.sender_type==='ai' ? 'AI 助手' : '客服') }}
+              <span v-if="m.is_ai_draft"> · AI 起草后采用</span> · {{ fmt(m.created_at) }}</div>
+            {{ m.content }}
+            <div class="cites" v-if="m.citations && m.citations.length">
+              依据：<span v-for="c in m.citations" :key="c.index">[{{ c.index }}] {{ c.doc }}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- AI 建议卡片 -->
+      <div class="suggest-card" v-if="suggestion">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <b>AI 建议回复</b>
+          <div>
+            <el-tag size="small" :type="DECISION_TYPE[suggestion.decision.decision]" effect="dark">{{ DECISION[suggestion.decision.decision] }}</el-tag>
+            <el-tag size="small" effect="plain" style="margin-left:6px">置信度 {{ Math.round(suggestion.decision.confidence*100) }}%</el-tag>
+          </div>
+        </div>
+        <div class="reason">决策依据：{{ suggestion.decision.reason }}</div>
+        <el-input v-model="suggestion.draft.content" type="textarea" :autosize="{minRows:3,maxRows:8}"></el-input>
+        <div class="cites" v-if="suggestion.draft.citations && suggestion.draft.citations.length">
+          引用：<span v-for="c in suggestion.draft.citations" :key="c.index">[{{ c.index }}] {{ c.doc }}（{{ c.score }}）</span>
+        </div>
+        <div v-else class="cites">未检索到可依据政策，AI 已按拒答策略处理</div>
+        <div style="margin-top:10px;display:flex;gap:8px">
+          <el-button type="primary" size="small" @click="adoptDraft">采纳并发送</el-button>
+          <el-button size="small" @click="runSuggest">重新生成</el-button>
+          <el-button size="small" text @click="suggestion = null">关闭</el-button>
+        </div>
+      </div>
+
+      <div class="reply-box" v-if="current.status !== 'closed'">
+        <el-input v-model="replyText" type="textarea" :rows="3" placeholder="输入回复内容…（客服可在 AI 建议基础上修改后发送）"></el-input>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px">
+          <span class="muted">采纳 AI 建议会自动记录「AI 起草」标记，用于统计采纳率</span>
+          <el-button type="primary" @click="sendReply">发送回复</el-button>
+        </div>
+      </div>
+      <el-alert v-else type="success" :closable="false" title="工单已关闭，无法继续回复" style="margin-top:10px"></el-alert>
+    </div>
+  </el-drawer>
+
+  <!-- 新建工单 -->
+  <el-dialog v-model="createVisible" title="新建工单" width="520px">
+    <el-form label-width="76px">
+      <el-form-item label="标题"><el-input v-model="createForm.title" placeholder="一句话描述问题"></el-input></el-form-item>
+      <el-form-item label="详情"><el-input v-model="createForm.content" type="textarea" :rows="4" placeholder="补充订单、时间、期望处理方式"></el-input></el-form-item>
+      <el-form-item label="订单号"><el-input v-model="createForm.order_no"></el-input></el-form-item>
+      <el-form-item label="金额"><el-input-number v-model="createForm.amount" :min="0" :step="10"></el-input-number></el-form-item>
+    </el-form>
+    <template #footer>
+      <el-button @click="createVisible = false">取消</el-button>
+      <el-button type="primary" :loading="creating" @click="submitCreate">提交（AI 自动分类）</el-button>
+    </template>
+  </el-dialog>
+
+  <!-- 客户评价 -->
+  <el-dialog v-model="rateVisible" title="服务评价" width="420px">
+    <div style="text-align:center;padding:6px 0 14px">
+      <el-rate v-model="rating"></el-rate>
+      <el-input v-model="rateComment" placeholder="补充说明（选填）" style="margin-top:12px"></el-input>
+    </div>
+    <template #footer>
+      <el-button @click="rateVisible = false">取消</el-button>
+      <el-button type="primary" @click="submitFeedback">提交评价</el-button>
+    </template>
+  </el-dialog>
+
+</div>
+<script src="/static/vendor/vue.global.prod.js"></script>
+<script src="/static/vendor/element-plus.full.min.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,322 @@
+{
+  "generated_at": "2026-12-13T19:38:42",
+  "llm": true,
+  "model": "deepseek-chat",
+  "classification": {
+    "n": 26,
+    "accuracy": 0.8077,
+    "macro_f1": 0.7521,
+    "per_class": {
+      "refund": {
+        "precision": 0.7,
+        "recall": 1.0,
+        "f1": 0.8235,
+        "support": 7
+      },
+      "exchange": {
+        "precision": 0.5,
+        "recall": 0.5,
+        "f1": 0.5,
+        "support": 2
+      },
+      "logistics": {
+        "precision": 0.8,
+        "recall": 1.0,
+        "f1": 0.8889,
+        "support": 4
+      },
+      "quality": {
+        "precision": 1.0,
+        "recall": 0.6667,
+        "f1": 0.8,
+        "support": 6
+      },
+      "invoice": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "support": 4
+      },
+      "other": {
+        "precision": 1.0,
+        "recall": 0.3333,
+        "f1": 0.5,
+        "support": 3
+      }
+    },
+    "confusion": {
+      "quality->refund": 1,
+      "exchange->refund": 1,
+      "other->logistics": 1,
+      "quality->exchange": 1,
+      "other->refund": 1
+    },
+    "rule_fallback": 0,
+    "avg_latency_ms": 2584,
+    "total_seconds": 67.2,
+    "errors": [
+      {
+        "id": 8,
+        "title": "生鲜收到有异味",
+        "gold": "quality",
+        "pred": "refund",
+        "confidence": 0.95,
+        "reason": "生鲜虾仁有异味且冰袋融化，用户明确要求退款，属于食品质量问题导致的退款诉求。"
+      },
+      {
+        "id": 12,
+        "title": "换货后颜色还是发错",
+        "gold": "exchange",
+        "pred": "refund",
+        "confidence": 0.92,
+        "reason": "用户换货后颜色仍发错且已第二次，明确要求退款并投诉，属于退款诉求且情绪强烈。"
+      },
+      {
+        "id": 13,
+        "title": "少发了一件赠品",
+        "gold": "other",
+        "pred": "logistics",
+        "confidence": 0.72,
+        "reason": "用户反映订单赠品漏发，要求补发，属于发货/物流环节的少发问题。"
+      },
+      {
+        "id": 14,
+        "title": "手机开机就黑屏",
+        "gold": "quality",
+        "pred": "exchange",
+        "confidence": 0.95,
+        "reason": "新手机开机黑屏，用户明确要求换新，属于换货诉求。"
+      },
+      {
+        "id": 18,
+        "title": "咨询会员能不能退",
+        "gold": "other",
+        "pred": "refund",
+        "confidence": 0.95,
+        "reason": "用户咨询年度会员使用一个月后能否退剩余费用，属于退款咨询。"
+      }
+    ]
+  },
+  "reply": {
+    "n": 8,
+    "refuse_count": 1,
+    "refuse_rate": 0.125,
+    "citation_valid_rate": 1.0,
+    "invalid_index_total": 0,
+    "template_fallback_count": 0,
+    "avg_latency_ms": 3324,
+    "samples": [
+      {
+        "id": 1,
+        "title": "买的羽绒服穿了一次袖子跑绒，能退吗",
+        "refuse": false,
+        "content": "跑绒属于质量问题，可支持退货；吊牌已剪不影响质量问题退货 [1]。退货运费由商家承担，客户垫付凭快递单报销，上限20元/单 [2]。建议转人工处理。",
+        "citations": [
+          {
+            "index": 1,
+            "doc": "02-七天无理由退货",
+            "chunk_id": 2,
+            "score": 41.63
+          },
+          {
+            "index": 2,
+            "doc": "04-退换货运费规则",
+            "chunk_id": 4,
+            "score": 9.132
+          }
+        ],
+        "citation_indexes": [
+          1,
+          2
+        ],
+        "invalid_indexes": [],
+        "valid": true,
+        "fallback": false,
+        "latency_ms": 3572
+      },
+      {
+        "id": 4,
+        "title": "尺码买大了想换小一码",
+        "refuse": false,
+        "content": "可以申请换货：吊牌还在、未穿过，符合不影响二次销售条件 [3]；换货需选择同款不同规格（M 码）并寄回，非质量问题寄回运费由您承担 [2]。请尽快在签收后 15 天内提交换货申请 [3]。",
+        "citations": [
+          {
+            "index": 2,
+            "doc": "09-换货流程",
+            "chunk_id": 9,
+            "score": 6.783
+          },
+          {
+            "index": 3,
+            "doc": "01-退换货总则",
+            "chunk_id": 1,
+            "score": 5.332
+          }
+        ],
+        "citation_indexes": [
+          3,
+          2,
+          3
+        ],
+        "invalid_indexes": [],
+        "valid": true,
+        "fallback": false,
+        "latency_ms": 2730
+      },
+      {
+        "id": 7,
+        "title": "降价了能补差价吗",
+        "refuse": false,
+        "content": "可以申请价保。签收后15天内同店同商品降价可申请 [2]；价保金额为实付价减申请时页面到手价 [2]。请提供订单号、商品链接、当前价格截图（含时间）或活动页面截图 [2]。若属限时秒杀、直播间专属价、会员价、券后价对比、清仓特卖等不参与价保 [2]。审核1个工作日内完成，差价3个工作日内退回 [2]。",
+        "citations": [
+          {
+            "index": 2,
+            "doc": "07-价保规则",
+            "chunk_id": 7,
+            "score": 28.666
+          }
+        ],
+        "citation_indexes": [
+          2,
+          2,
+          2,
+          2,
+          2
+        ],
+        "invalid_indexes": [],
+        "valid": true,
+        "fallback": false,
+        "latency_ms": 2939
+      },
+      {
+        "id": 10,
+        "title": "退货后运费谁出",
+        "refuse": false,
+        "content": "衣服不喜欢属7天无理由退货，退回运费由您承担，从退款中扣除12元合理[2][3]。若您认为不应承担，可让客服核实责任归属[2]。",
+        "citations": [
+          {
+            "index": 2,
+            "doc": "04-退换货运费规则",
+            "chunk_id": 4,
+            "score": 18.32
+          },
+          {
+            "index": 3,
+            "doc": "02-七天无理由退货",
+            "chunk_id": 2,
+            "score": 18.235
+          }
+        ],
+        "citation_indexes": [
+          2,
+          3,
+          2
+        ],
+        "invalid_indexes": [],
+        "valid": true,
+        "fallback": false,
+        "latency_ms": 2766
+      },
+      {
+        "id": 13,
+        "title": "少发了一件赠品",
+        "refuse": true,
+        "content": "抱歉，现有售后政策中未检索到可直接依据的条款，建议转人工客服进一步核实，避免给您错误承诺。",
+        "citations": [],
+        "citation_indexes": [],
+        "invalid_indexes": [],
+        "valid": false,
+        "fallback": false,
+        "latency_ms": 2686
+      },
+      {
+        "id": 16,
+        "title": "物流三天没更新",
+        "refuse": false,
+        "content": "物流停滞超过48小时无更新，客服将联系快递核实，并在24小时内回复您 [1]。物流异常核实需在48小时内给出结论 [2]。请提供快递单号及问题描述以便处理 [1]。",
+        "citations": [
+          {
+            "index": 1,
+            "doc": "05-物流异常处理",
+            "chunk_id": 5,
+            "score": 14.419
+          },
+          {
+            "index": 2,
+            "doc": "11-售后时效与超时赔付",
+            "chunk_id": 11,
+            "score": 10.788
+          }
+        ],
+        "citation_indexes": [
+          1,
+          2,
+          1
+        ],
+        "invalid_indexes": [],
+        "valid": true,
+        "fallback": false,
+        "latency_ms": 6031
+      },
+      {
+        "id": 19,
+        "title": "退货申请一直待审核",
+        "refuse": false,
+        "content": "退款审核应在2小时内完成[3]。您的申请已提交2天仍在待审核，属承诺时效内未处理售后，每超24小时可补偿10元平台券，累计不超过订单金额20%[3]。建议转人工处理。",
+        "citations": [
+          {
+            "index": 3,
+            "doc": "11-售后时效与超时赔付",
+            "chunk_id": 11,
+            "score": 15.753
+          }
+        ],
+        "citation_indexes": [
+          3,
+          3
+        ],
+        "invalid_indexes": [],
+        "valid": true,
+        "fallback": false,
+        "latency_ms": 2518
+      },
+      {
+        "id": 22,
+        "title": "衣服起球算质量问题吗",
+        "refuse": false,
+        "content": "衣服起球是否属质量问题，政策未明确列举，无法判定能否退货[3]。若属质量问题且在签收15天内，可退货且商家承担运费[3][2]；否则仅支持7天内无理由退货，需商品完好未清洗，运费买家承担[1][2]。建议转人工处理。",
+        "citations": [
+          {
+            "index": 1,
+            "doc": "02-七天无理由退货",
+            "chunk_id": 2,
+            "score": 31.929
+          },
+          {
+            "index": 2,
+            "doc": "04-退换货运费规则",
+            "chunk_id": 4,
+            "score": 13.761
+          },
+          {
+            "index": 3,
+            "doc": "08-质量问题与破损",
+            "chunk_id": 8,
+            "score": 12.831
+          }
+        ],
+        "citation_indexes": [
+          3,
+          3,
+          2,
+          1,
+          2
+        ],
+        "invalid_indexes": [],
+        "valid": true,
+        "fallback": false,
+        "latency_ms": 3354
+      }
+    ]
+  }
+}
