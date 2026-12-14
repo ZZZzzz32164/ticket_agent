@@ -6,8 +6,8 @@
 | 项 | 值 |
 |---|---|
 | 仓库 | https://github.com/ZZZzzz32164/ticket_agent |
-| 证据基线提交 | 本仓库最新 `main` 提交（本次新增 MySQL 接入） |
-| CI | Actions 最近一次 `main` 运行：`test`（SQLite）+ `mysql`（Alembic/测试）+ `docker`（build + compose 起栈冒烟） |
+| 证据基线提交 | `cc3bdde`（MySQL 接入提交；对应首次全绿 CI run `49214285050`） |
+| CI | [Actions run 49214285050](https://github.com/ZZZzzz32164/ticket_agent/actions/runs/49214285050)：`test`（SQLite）+ `mysql`（Alembic/测试）+ `docker`（build + compose 起栈冒烟）全部 success |
 | 证据生成时间 | 2026-12-14（Asia/Shanghai） |
 | 复现环境 | Python 3.12.10；MySQL 8.0.37（本机 `D:\MySQL`，`127.0.0.1:3307`，库 `ticket_agent`/`ticket_agent_test`）；CI 用 `mysql:8.0` service |
 | 无 Key 运行 | `LLM_ENABLED=0` 时业务、测试、MySQL 双跑均通过 |
@@ -119,7 +119,7 @@ python -m pytest tests -q                               # 期望：11 passed
 | CI | `.github/workflows/ci.yml`：`test`（SQLite：pytest + seed + smoke）、`mysql`（service + `alembic upgrade/current/check` + pytest）、`docker`（`docker build` + `docker compose up -d --build` + seed + `/health` + `scripts.mysql_check` + 失败日志 + down） | 三 job 见 Actions |
 | 自检 | `python -m scripts.verify_evidence --tests` | 现场再跑一遍 pytest 并比对 |
 
-> 诚实边界：本机没有 Docker，容器**未在本机实际启动**；`docker compose up` 在 CI 的 `docker` job 中真实起栈并冒烟（MySQL + app + seed + 健康检查），见 Actions 日志。本机 MySQL 是独立实例（`D:\MySQL`，端口 3307），不是容器。
+> 诚实边界：本机没有 Docker，容器**未在本机实际启动**；`docker compose up -d --build`（app + MySQL + seed + `/health`）由 CI `docker` job 真实执行并通过，见 CI run `49214285050` 的 `Compose up (app + MySQL)` 与 `Smoke test via compose` 两步。本机 MySQL 是独立实例（`D:\MySQL`，端口 3307），不是容器。
 
 ### 1.8 「配套离线评估：准确率 / 宏 F1 / 混淆矩阵、引用合法率与 badcase 清单、原始 JSON 可复现」
 
