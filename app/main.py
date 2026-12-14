@@ -7,9 +7,10 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy import text
 
 from .config import BASE_DIR
-from .db import SessionLocal, init_db
+from .db import SessionLocal, engine, init_db
 from .routers import agent_api, auth, kb, stats, tickets
 
 
@@ -46,7 +47,19 @@ if STATIC_DIR.exists():
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": "ticket_agent", "llm": bool(os.getenv("DEEPSEEK_API_KEY"))}
+    try:
+        with engine.connect() as conn:
+            conn.execute(text("SELECT 1"))
+        db_ok = True
+    except Exception:  # noqa: BLE001  健康检查不应因数据库短暂异常而 500
+        db_ok = False
+    return {
+        "status": "ok",
+        "service": "ticket_agent",
+        "db": engine.dialect.name,
+        "db_ok": db_ok,
+        "llm": bool(os.getenv("DEEPSEEK_API_KEY")),
+    }
 
 
 @app.get("/")

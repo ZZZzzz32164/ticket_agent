@@ -10,6 +10,7 @@ venv/
 .env
 data/*.db
 data/*.db-journal
+data/mysql/
 docs/dom.html
 
 # 系统

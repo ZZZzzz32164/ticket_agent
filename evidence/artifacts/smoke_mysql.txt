@@ -1,0 +1,9 @@
+health: {'status': 'ok', 'service': 'ticket_agent', 'db': 'mysql', 'db_ok': True, 'llm': True}
+login: 200 {'id': 3, 'username': 'kefu01', 'name': '�ͷ�С��', 'role': 'agent'}
+list: 200 26 ['�벹����Ʊ', '��ݱ��ŵ���վ����', '�ͷ�̬�Ȳ�ҪͶ��']
+stats: 200 {"total": 26, "open": 16, "closed": 10, "today_new": 4, "auto_resolved": 6, "auto_resolve_rate": 0.6, "suggest_count": 13, "adopt_count": 9, "adopt_rate": 0.6923, "avg_agent_latency_ms": 1482, "avg_handle_hours": 22.3, "by_status": {"closed": 10, "escalated": 3, "new": 2, "processing": 8, "waiting_customer": 3}, "by_category": {"exchange": 2, "invoice": 4, "logistics": 4, "other": 3, "quality": 6,
+kb hits: 200 [('03-�˿�ʱЧ�뵽��', 8.47), ('05-�����쳣����', 0.201)]
+detail: 200 processing 2
+suggest: 200
+decision: {'decision': 'suggest', 'reason': '���Ŷȡ��������������Զ��ظ������������ȼ��������Զ�����', 'confidence': 0.84} | refuse: False | content: ���ã������������ġ������ʾǩ�յ���û�յ����������ۺ�����[1]��# �����쳣���� �����쳣�봦��ʱ�ޣ� 1. ����ͣ�ͳ��� 48 Сʱ�޸��£��ͷ���ϵ��ݺ�ʵ
+citations: [{'index': 1, 'doc': '05-�����쳣����', 'chunk_id': 5, 'score': 28.166}]

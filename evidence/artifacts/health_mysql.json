@@ -1,0 +1,7 @@
+{
+  "status": "ok",
+  "service": "ticket_agent",
+  "db": "mysql",
+  "db_ok": true,
+  "llm": true
+}

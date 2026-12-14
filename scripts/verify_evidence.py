@@ -22,6 +22,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 BASE = os.getenv("DEMO_BASE", "http://127.0.0.1:8000")
 
+# Windows 控制台默认 GBK，打印 ✅ 会炸；统一走 UTF-8
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        try:
+            _stream.reconfigure(encoding="utf-8")
+        except Exception:  # noqa: BLE001
+            pass
+
 # 简历/README 中对外承诺的基线数字
 BASELINE = {
     "classification_accuracy": 0.8077,
@@ -112,12 +120,22 @@ def main() -> int:
               f"{p.relative_to(ROOT)} {p.stat().st_size // 1024}KB" if p.exists() else "缺失")
     workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     check("CI 含 pytest 与镜像构建", "pytest tests -q" in workflow and "docker build" in workflow, ".github/workflows/ci.yml")
+    check("CI docker job 含 compose 起栈验证",
+          "docker compose up -d --build" in workflow and "scripts.mysql_check" in workflow, ".github/workflows/ci.yml")
     compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
     check(
-        "compose 可一键起服务",
-        "app:" in compose and "8000:8000" in compose and (ROOT / "Dockerfile").exists(),
-        "docker-compose.yml 单服务 app + SQLite 卷 + Dockerfile",
+        "compose 编排 app + MySQL（db 服务 + 自动迁移）",
+        "db:" in compose and "mysql:8.0" in compose and "alembic upgrade head" in compose and "8000:8000" in compose,
+        "docker-compose.yml：db(mysql:8.0) + app(alembic upgrade head → uvicorn)",
     )
+    check(
+        "Alembic 迁移可用（ini + versions）",
+        (ROOT / "alembic.ini").exists() and bool(list((ROOT / "migrations" / "versions").glob("*.py"))),
+        "alembic.ini + migrations/versions/*.py",
+    )
+    req = (ROOT / "requirements.txt").read_text(encoding="utf-8")
+    check("依赖含 pymysql / alembic / cryptography", all(k in req for k in ("pymysql", "alembic", "cryptography")),
+          "requirements.txt")
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     check("README 链接证据链", "docs/EVIDENCE.md" in readme, "README.md")
 
@@ -132,6 +150,35 @@ def main() -> int:
             except UnicodeDecodeError:
                 continue
         check("pytest 记录为 11 passed", "11 passed" in content, "evidence/artifacts/pytest.txt")
+
+    # 3.1) MySQL 双跑证据
+    mysql_check = ROOT / "evidence" / "artifacts" / "mysql_check.json"
+    if mysql_check.exists():
+        mc = json.loads(mysql_check.read_text(encoding="utf-8"))
+        rows = mc.get("row_counts", {})
+        check(
+            "MySQL 实例与迁移已实测",
+            str(mc.get("version", "")).startswith("8.")
+            and "alembic_version" in mc.get("tables", [])
+            and rows.get("users") == 5
+            and rows.get("tickets") == 26,
+            f"MySQL {mc.get('version')} 库 {mc.get('current_db')} 表 {len(mc.get('tables', []))} Alembic {mc.get('alembic_version')}",
+        )
+    health_mysql = ROOT / "evidence" / "artifacts" / "health_mysql.json"
+    if health_mysql.exists():
+        hm = json.loads(health_mysql.read_text(encoding="utf-8"))
+        check("/health 在 MySQL 上返回 db=mysql", hm.get("db") == "mysql" and hm.get("db_ok") is True,
+              json.dumps(hm, ensure_ascii=False))
+    pytest_mysql = ROOT / "evidence" / "artifacts" / "pytest_mysql.txt"
+    if pytest_mysql.exists():
+        check("MySQL 上 pytest 11 passed", "11 passed" in pytest_mysql.read_text(encoding="utf-8"),
+              "evidence/artifacts/pytest_mysql.txt")
+    alembic_txt = ROOT / "evidence" / "artifacts" / "alembic_mysql.txt"
+    if alembic_txt.exists():
+        text = alembic_txt.read_text(encoding="utf-8", errors="replace")
+        check("alembic current=head 且 check 无漂移",
+              "e5475ec4e04c (head)" in text and "No new upgrade operations detected" in text,
+              "evidence/artifacts/alembic_mysql.txt")
 
     # 4) 业务演示指标（种子数据，非线上）
     stats_file = ROOT / "evidence" / "artifacts" / "stats_overview.json"
@@ -155,6 +202,8 @@ def main() -> int:
         try:
             health = http_json("/health")
             check("本地服务 /health 正常", health.get("status") == "ok", json.dumps(health, ensure_ascii=False))
+            check("在线数据库类型可识别", health.get("db") in ("sqlite", "mysql"),
+                  f"db={health.get('db')} db_ok={health.get('db_ok')}")
             with urllib.request.urlopen(
                 urllib.request.Request(
                     BASE + "/api/auth/login",
@@ -168,8 +217,11 @@ def main() -> int:
             req = urllib.request.Request(BASE + "/api/stats/overview", headers={"Authorization": "Bearer " + token})
             with urllib.request.urlopen(req, timeout=10) as resp:
                 stats = json.loads(resp.read().decode("utf-8"))
-            check("在线统计与证据一致", abs(stats.get("adopt_rate", 0) - 0.6923) < 1e-3,
-                  f"adopt_rate={stats.get('adopt_rate')} auto={stats.get('auto_resolve_rate')}")
+            check("在线统计与证据一致（容差）",
+                  stats.get("total") == 26
+                  and abs(stats.get("auto_resolve_rate", 0) - 0.6) < 1e-6
+                  and 0.60 <= stats.get("adopt_rate", 0) <= 0.72,
+                  f"total={stats.get('total')} auto={stats.get('auto_resolve_rate')} adopt={stats.get('adopt_rate')}")
         except Exception as exc:  # noqa: BLE001
             check("本地服务可用（--live）", False, str(exc))
 

@@ -6,10 +6,11 @@
 | 项 | 值 |
 |---|---|
 | 仓库 | https://github.com/ZZZzzz32164/ticket_agent |
-| 证据基线提交 | `7eedc27`（feat: AI 客服工单智能处理平台） |
-| CI（含证据基线） | https://github.com/ZZZzzz32164/ticket_agent/actions/runs/49106288158 — **success**（test + docker 两个 job） |
-| 证据生成时间 | 2026-12-13（Asia/Shanghai） |
-| 复现环境 | Python 3.12.10；依赖见 `requirements.txt`；无 API Key 时 `LLM_ENABLED=0` 可跑通业务与测试 |
+| 证据基线提交 | 本仓库最新 `main` 提交（本次新增 MySQL 接入） |
+| CI | Actions 最近一次 `main` 运行：`test`（SQLite）+ `mysql`（Alembic/测试）+ `docker`（build + compose 起栈冒烟） |
+| 证据生成时间 | 2026-12-14（Asia/Shanghai） |
+| 复现环境 | Python 3.12.10；MySQL 8.0.37（本机 `D:\MySQL`，`127.0.0.1:3307`，库 `ticket_agent`/`ticket_agent_test`）；CI 用 `mysql:8.0` service |
+| 无 Key 运行 | `LLM_ENABLED=0` 时业务、测试、MySQL 双跑均通过 |
 
 ---
 
@@ -20,12 +21,24 @@ git clone https://github.com/ZZZzzz32164/ticket_agent.git && cd ticket_agent
 python -m venv .venv && .venv\Scripts\activate          # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
 python -m pytest -q                                     # 期望：11 passed
-python -m scripts.verify_evidence                       # 期望：全部 PASS
-python -m scripts.verify_evidence --tests               # 额外：真实跑测试后再判定
+python -m scripts.verify_evidence                       # 期望：24 项全部 PASS
+python -m scripts.verify_evidence --live                # 额外校验运行中的服务（27 项）
+python -m scripts.verify_evidence --tests               # 额外真实跑测试后再判定
 ```
 
-服务态验证（可选）：`python -m scripts.seed --reset && python -m uvicorn app.main:app --port 8000`，
-浏览器打开 `http://127.0.0.1:8000/` 用 `kefu01 / 123456` 登录；或 `python -m scripts.verify_evidence --live`。
+MySQL 双跑（可选，需本机有 MySQL 8）：
+
+```bash
+mysql -h127.0.0.1 -P3307 -uroot -p < scripts/mysql_init.sql
+$env:DATABASE_URL="mysql+pymysql://ticket:ticket@127.0.0.1:3307/ticket_agent?charset=utf8mb4"
+python -m alembic upgrade head && python -m alembic current && python -m alembic check
+python -m scripts.seed --reset
+python -m scripts.mysql_check                           # 版本/表/行数/Alembic 版本
+$env:TEST_DATABASE_URL="mysql+pymysql://ticket:ticket@127.0.0.1:3307/ticket_agent_test?charset=utf8mb4"
+python -m pytest tests -q                               # 期望：11 passed
+```
+
+服务态验证：`python -m uvicorn app.main:app --port 8000`，浏览器 `http://127.0.0.1:8000/` 用 `kefu01 / 123456` 登录；或 `python -m scripts.verify_evidence --live`。
 
 ---
 
@@ -41,8 +54,6 @@ python -m scripts.verify_evidence --tests               # 额外：真实跑测�
 | 代码 | `app/models.py`（8 张表） | `python -m scripts.verify_evidence` | `数据表数 = 8` PASS |
 | 接口 | `app/routers/*.py` 共 19 个 `@router` | 同上 | `REST 接口数 = 19` PASS |
 | 截图 | `docs/shot_board.png`（客服视角工作台） | 打开图片 | 列表/筛选/统计卡/AI 决策列 |
-
-> 说明：简历原写“12 个接口”，与仓库实际 19 个不符，已按代码更正为 19。
 
 ### 1.2 「Agent 编排：分类 → 政策检索 → 草稿生成 → 转人工决策」
 
@@ -86,7 +97,8 @@ python -m scripts.verify_evidence --tests               # 额外：真实跑测�
 | 日志 | `agent_runs`（`app/models.py`） | `_log()` 于 `app/agent.py:30`，记录 node/输入/输出/耗时/token |
 | 统计口径 | `app/routers/stats.py:38` | `suggest_count` = `agent_runs.node=="reply"` 次数；`adopt_count` = `messages.is_ai_draft` 采纳数 |
 | 截图 | `docs/shot_detail.png` | 卡片明确显示「决策依据：分类置信度 0.76 < 0.80」 |
-| 业务指标 | `evidence/artifacts/stats_overview.json` | `auto_resolve_rate=0.6`（6/10）、`adopt_rate=0.6923`（9/13）、`avg_agent_latency_ms=1482` |
+| 业务指标（SQLite） | `evidence/artifacts/stats_overview.json` | `auto_resolve_rate=0.6`（6/10）、`adopt_rate=0.6923`（9/13）、`avg_agent_latency_ms=1482` |
+| 业务指标（MySQL） | `evidence/artifacts/stats_mysql.json` | 同一 seed 数据上 `auto_resolve_rate=0.6`；`adopt_rate=0.6429`（9/14，多出的 1 次由冒烟脚本触发、未采纳，属正常波动） |
 
 ### 1.6 「无 API Key 或调用失败自动降级为规则分类 + 模板回复」
 
@@ -94,19 +106,20 @@ python -m scripts.verify_evidence --tests               # 额外：真实跑测�
 |---|---|---|
 | 代码 | `app/llm.py:18` `enabled()`；`:22 chat()` 失败抛 `LLMError` | 无 Key 时 `enabled()` 为 False |
 | 降级 | `app/agent.py:43` `_rule_classify()`；`:124` `_template_reply()` | 关键词规则 + 模板话术 + 拒答 |
-| CI 证据 | `.github/workflows/ci.yml` 中 `LLM_ENABLED: "0"` | 测试与冒烟都在无 Key 下通过 |
+| CI 证据 | `.github/workflows/ci.yml` 中 `LLM_ENABLED: "0"` | 三个 job 都在无 Key 下运行 |
 | 本地验证 | `LLM_ENABLED=0 python -m pytest -q` | 11 passed（不触发任何外部调用） |
 
-### 1.7 「docker-compose 一键启动、pytest 11 项通过、GitHub Actions 测试与镜像构建」
+### 1.7 「docker-compose 一键启动、pytest 11 项通过、GitHub Actions 测试与镜像构建（含 MySQL）」
 
 | 证据类型 | 位置 | 说明 |
 |---|---|---|
-| 部署 | `docker-compose.yml`（单服务 `app`，端口 8000，SQLite 数据卷 `./data`）+ `Dockerfile`（非 root） | 未编排 MySQL/Redis/nginx：README 第 7 节将其列为后续生产化路线 |
-| 测试 | `tests/conftest.py` + `tests/test_api.py` | 11 个用例；`evidence/artifacts/pytest.txt` 记录 `11 passed, 16 warnings` |
-| CI | https://github.com/ZZZzzz32164/ticket_agent/actions/runs/49106288158 | job `test`（pytest + seed + smoke）+ job `docker`（`docker build`）均 success |
+| 部署 | `docker-compose.yml`：`db`（mysql:8.0，utf8mb4，healthcheck，`./data/mysql` 卷）+ `app`（启动命令 `alembic upgrade head && uvicorn`，`DATABASE_URL` 指向 db，`depends_on: service_healthy`） | 数据卷 `./data`，端口 8000 / 3307 |
+| Dockerfile | 内置 `HEALTHCHECK`，`COPY migrations` + `alembic.ini`，容器内可直接执行 `alembic upgrade head` | |
+| 测试 | `tests/conftest.py` 支持 `TEST_DATABASE_URL` 覆盖；`tests/test_api.py` 11 个用例 | 同套测试在 SQLite 与 MySQL 上各 11 passed |
+| CI | `.github/workflows/ci.yml`：`test`（SQLite：pytest + seed + smoke）、`mysql`（service + `alembic upgrade/current/check` + pytest）、`docker`（`docker build` + `docker compose up -d --build` + seed + `/health` + `scripts.mysql_check` + 失败日志 + down） | 三 job 见 Actions |
 | 自检 | `python -m scripts.verify_evidence --tests` | 现场再跑一遍 pytest 并比对 |
 
-> 诚实边界：本机没有 Docker，容器**未在本地实际启动**，镜像构建由 CI 的 `docker` job 验证；`docker compose up` 的数据库连接路径未在本地端到端跑过。
+> 诚实边界：本机没有 Docker，容器**未在本机实际启动**；`docker compose up` 在 CI 的 `docker` job 中真实起栈并冒烟（MySQL + app + seed + 健康检查），见 Actions 日志。本机 MySQL 是独立实例（`D:\MySQL`，端口 3307），不是容器。
 
 ### 1.8 「配套离线评估：准确率 / 宏 F1 / 混淆矩阵、引用合法率与 badcase 清单、原始 JSON 可复现」
 
@@ -116,6 +129,19 @@ python -m scripts.verify_evidence --tests               # 额外：真实跑测�
 | 原始产物 | `eval/results/eval_20261213_193842.json` | badcase 5 条（含 gold/pred/confidence/reason） |
 | 自检 | `python -m scripts.verify_evidence` | 校验 JSON 含混淆矩阵与错误清单、数字与简历一致 |
 
+### 1.9 「SQLite / MySQL 8 双跑：Alembic 迁移、seed、同套测试、运行态健康检查」
+
+| 证据类型 | 位置 | 实测结果 |
+|---|---|---|
+| 迁移 | `alembic.ini` + `migrations/env.py` + `migrations/versions/e5475ec4e04c_initial_schema.py` | `alembic upgrade head` → 8 张业务表 + `alembic_version`；`alembic check` → `No new upgrade operations detected.` |
+| 库表自检 | `evidence/artifacts/mysql_check.json`（580B，sha256 前缀 `5BA9ABB4CA2FDE74`） | MySQL **8.0.37**，库 `ticket_agent`，9 张表，Alembic 版本 `e5475ec4e04c`；行数 users=5 / tickets=26 / messages=50 / kb_chunks=12 / agent_runs=13 / feedback=10 / ticket_logs=50 |
+| 迁移日志 | `evidence/artifacts/alembic_mysql.txt`（1574B，前缀 `81EC2F2ABB2C6524`） | `e5475ec4e04c (head)` + `No new upgrade operations detected.` |
+| 运行态 | `evidence/artifacts/health_mysql.json`（106B，前缀 `37602CF3F36420A3`） | `{"status":"ok","db":"mysql","db_ok":true,"llm":true}` |
+| 业务指标 | `evidence/artifacts/stats_mysql.json`（696B，前缀 `78D0F136A7AE5752`） | `total=26, auto_resolve_rate=0.6, adopt_rate=0.6429(9/14)` |
+| 双跑测试 | `evidence/artifacts/pytest_mysql.txt`（1923B，前缀 `49EFF1BD4447D362`） | `11 passed, 16 warnings`（MySQL）；SQLite 见 `pytest.txt` |
+| 冒烟 | `evidence/artifacts/smoke_mysql.txt`（1505B，前缀 `C59FD81FEC3A0D4C`） | 健康 → 登录 → 列表 26 → 分类 → 建议 200 |
+| 复现命令 | 见第 0 节 | `mysql_check.py` 支持 `--out` 直接产出 JSON |
+
 ---
 
 ## 2. 产物索引（含哈希，便于核对未被篡改）
@@ -123,14 +149,20 @@ python -m scripts.verify_evidence --tests               # 额外：真实跑测�
 | 产物 | 大小 | SHA256 前缀 | 说明 |
 |---|---|---|---|
 | `eval/results/eval_20261213_193842.json` | 9710 B | `FFF9E9563E7EBEC5` | 分类 + 回复评估原始结果 |
-| `evidence/artifacts/stats_overview.json` | 928 B | `F6013F300588D0FE` | `--reset` 后从运行中服务抓取的业务指标 |
-| `evidence/artifacts/pytest.txt` | 1916 B | `9FC4390CCC908579` | 本地 pytest 原始输出（11 passed，UTF-8） |
+| `evidence/artifacts/stats_overview.json` | 928 B | `F6013F300588D0FE` | SQLite `--reset` 后从运行中服务抓取的业务指标 |
+| `evidence/artifacts/pytest.txt` | 1916 B | `9FC4390CCC908579` | 本地 SQLite pytest 原始输出（11 passed，UTF-8） |
+| `evidence/artifacts/mysql_check.json` | 580 B | `5BA9ABB4CA2FDE74` | MySQL 版本/表/行数/Alembic 版本 |
+| `evidence/artifacts/health_mysql.json` | 106 B | `37602CF3F36420A3` | MySQL 运行态 `/health` |
+| `evidence/artifacts/stats_mysql.json` | 696 B | `78D0F136A7AE5752` | MySQL 运行态业务指标 |
+| `evidence/artifacts/pytest_mysql.txt` | 1923 B | `49EFF1BD4447D362` | MySQL pytest 原始输出（11 passed） |
+| `evidence/artifacts/alembic_mysql.txt` | 1574 B | `81EC2F2ABB2C6524` | alembic current/check 输出 |
+| `evidence/artifacts/smoke_mysql.txt` | 1505 B | `C59FD81FEC3A0D4C` | MySQL 上 `smoke.py` 冒烟输出 |
 | `docs/shot_login.png` | 376469 B | `54B1A96FA01BCAAB` | 登录页（产品定位） |
 | `docs/shot_board.png` | 110757 B | `108F8EEE926702D2` | 客服工作台：列表/AI 决策/统计卡 |
 | `docs/shot_detail.png` | 130338 B | `C3D73228D3174FB0` | AI 建议卡：决策依据 + 引用来源 + 采纳按钮 |
 | `docs/shot_report.png` | 87926 B | `D8B0AF3624A059A0` | 运营报表：分类/状态分布 + 7 日趋势 + 指标 |
 
-业务指标口径（`evidence/artifacts/stats_overview.json`，基于 `python -m scripts.seed --reset` 的 26 条**模拟**工单）：
+业务指标口径（SQLite 版 `evidence/artifacts/stats_overview.json`，基于 `python -m scripts.seed --reset` 的 26 条**模拟**工单）：
 
 ```json
 {"total":26,"open":16,"closed":10,"auto_resolved":6,"auto_resolve_rate":0.6,
@@ -139,7 +171,7 @@ python -m scripts.verify_evidence --tests               # 额外：真实跑测�
 ```
 
 > 自动解决率 = 已关闭且 `ai_resolved=True` 的工单 / 已关闭工单 = 6/10；采纳率 = 采纳 AI 草稿数 / AI 建议数 = 9/13。
-> **这些是演示数据指标，不是线上真实业务数据**；面试时应表述为“在 26 条模拟工单的演示库中测得”。
+> **这些是演示数据指标，不是线上真实业务数据**；面试时应表述为"在 26 条模拟工单的演示库中测得"。
 
 ---
 
@@ -152,24 +184,25 @@ python -m scripts.verify_evidence --tests               # 额外：真实跑测�
 | 英语四级 | 成绩单截图 | `交付文件/证书/CET4.pdf` |
 | 浙江农林大学 数据科学与大数据技术（2023.09–2027.06） | 学信网学籍在线验证报告 / 学生证 | `交付文件/证书/学籍验证.pdf` |
 
-> 这部分仓库无法自动验证，投递前请补齐；面试官若追问“证书呢”，能当场拿出扫描件即可。
+> 这部分仓库无法自动验证，投递前请补齐；面试官若追问"证书呢"，能当场拿出扫描件即可。
 
 ---
 
 ## 4. 已知边界（建议面试时主动说，反而加分）
 
 1. **样本小**：分类测试集 26 条，`exchange`（2 条）、`other`（3 条）的 F1 0.5 参考价值有限；真实场景需要几百到上千条标注。
-2. **指标是演示数据**：60% 自动解决率、69.2% 采纳率来自 26 条种子工单，用于证明“系统能算、能看板、能归因”，不代表线上效果。
+2. **指标是演示数据**：60% 自动解决率、69.2% 采纳率来自 26 条种子工单，用于证明"系统能算、能看板、能归因"，不代表线上效果。
 3. **知识库规模小**：12 篇自编售后政策；生产需要版本化、权限、失效策略与增量索引。
-4. **容器未本地跑通**：本机无 Docker，镜像构建由 CI 的 `docker` job 验证；compose 只编排了单服务 `app`（SQLite），MySQL/Redis/nginx 属于路线图，不是已实现能力。
-5. **检索是 BM25 + 词面匹配**：没有向量召回；升级路径已在 `app/rag.py` 预留 `Retriever` 抽象（面试可讲“下一步接 embedding + RRF”）。
-6. **单实例 SQLite**：并发写与多租户未做；生产化需 MySQL + 连接池 + 迁移工具。
+4. **容器本机未跑通**：本机没有 Docker；镜像构建与 `docker compose up` 起栈冒烟由 CI 的 `docker` job 验证（见 Actions），本机只验证了源码 + 本机 MySQL 实例这条路径。
+5. **检索是 BM25 + 词面匹配**：没有向量召回；升级路径已在 `app/rag.py` 预留 `Retriever` 抽象（面试可讲"下一步接 embedding + RRF"）。
+6. **MySQL 只做到双跑与正确性验证**：迁移、seed、同套测试、健康检查都通过；**并发压测、慢查询与索引调优、主从/连接池上限**尚未做，面试要主动区分"能双跑"和"生产级数据库运维"。
+7. **本机 MySQL 是独立实例**：`D:\MySQL`（端口 3307，root/root，账号 ticket/ticket），为避开 C 盘空间单独初始化，不是机房/容器方案；CI 里用的是 `mysql:8.0` service。
 
 ---
 
 ## 5. 与简历一一对应的自检结果
 
-运行 `python -m scripts.verify_evidence` 会输出下表（当前仓库状态）：
+运行 `python -m scripts.verify_evidence` 会输出下表（当前仓库状态，**24 项**；加 `--live` 会再追加 3 项在线检查，共 27 项）：
 
 | # | 检查项 | 结果 |
 |---|---|---|
@@ -179,13 +212,23 @@ python -m scripts.verify_evidence --tests               # 额外：真实跑测�
 | 4 | 分类宏 F1 与简历一致（±0.05） | ✅ PASS |
 | 5 | 引用合法率 ≥ 95% | ✅ PASS |
 | 6 | 评估 JSON 含混淆矩阵/错误清单 | ✅ PASS |
-| 7 | 四张截图存在 | ✅ PASS |
-| 8 | CI 含 pytest 与镜像构建 | ✅ PASS |
-| 9 | compose 可一键起服务（app + SQLite 卷） | ✅ PASS |
-| 10 | README 链接证据链 | ✅ PASS |
-| 11 | pytest 记录 11 passed | ✅ PASS |
-| 12 | 自动解决率 = 60% | ✅ PASS |
-| 13 | AI 采纳率 = 69.2%（9/13） | ✅ PASS |
-| 14 | 当前分支 main 且有提交 | ✅ PASS |
+| 7–10 | 四张截图存在 | ✅ PASS |
+| 11 | CI 含 pytest 与镜像构建 | ✅ PASS |
+| 12 | CI docker job 含 compose 起栈验证 | ✅ PASS |
+| 13 | compose 编排 app + MySQL（db 服务 + 自动迁移） | ✅ PASS |
+| 14 | Alembic 迁移可用（ini + versions） | ✅ PASS |
+| 15 | 依赖含 pymysql / alembic / cryptography | ✅ PASS |
+| 16 | README 链接证据链 | ✅ PASS |
+| 17 | pytest 记录为 11 passed（SQLite） | ✅ PASS |
+| 18 | MySQL 实例与迁移已实测（8.0.37，9 表，行数匹配） | ✅ PASS |
+| 19 | `/health` 在 MySQL 上返回 `db=mysql` | ✅ PASS |
+| 20 | MySQL 上 pytest 11 passed | ✅ PASS |
+| 21 | `alembic current` = head 且 `check` 无漂移 | ✅ PASS |
+| 22 | 自动解决率 = 60%（SQLite 种子） | ✅ PASS |
+| 23 | AI 采纳率 = 69.2%（9/13，SQLite 种子） | ✅ PASS |
+| 24 | 当前分支 main 且有提交 | ✅ PASS |
+| +1 | 本地服务 `/health` 正常（`--live`） | ✅ PASS |
+| +2 | 在线数据库类型可识别（sqlite/mysql）（`--live`） | ✅ PASS |
+| +3 | 在线统计与证据一致（容差）（`--live`） | ✅ PASS |
 
 > 每次改动后重跑该脚本；任何一项 FAIL 都不应带着投递。

@@ -4,7 +4,7 @@
 
 这不是一个"接了大模型的 CRUD Demo"。它把 AI 塞进了一条完整的业务闭环里：客户提单 → 自动分类与定级 → 政策知识库检索 → 生成带引用的回复草稿 → 按置信度/金额/情绪决定「自动回复 / 人审后发送 / 直接转人工」 → 客服采纳或修改 → 关单 → 报表统计。
 
-技术栈：**Python · FastAPI · SQLAlchemy(SQLite/MySQL) · Vue3 + Element Plus · DeepSeek API · pytest · Docker**
+技术栈：**Python · FastAPI · SQLAlchemy · MySQL 8 / SQLite（Alembic 迁移）· Vue3 + Element Plus · DeepSeek API · pytest · Docker**
 
 > 📎 **完整证据链**：简历/README 里每个数字对应的代码位置、原始输出与复现命令见 [docs/EVIDENCE.md](docs/EVIDENCE.md)；
 > 一键自检：`python -m scripts.verify_evidence`（可选 `--tests` 真实跑测试、`--live` 校验运行中的服务）。
@@ -81,9 +81,11 @@ flowchart LR
 | AI 建议采纳率（演示数据） | **69.2%**（9/13） | 同上 |
 | 单元 + 接口测试 | **11 passed** | `pytest -q` |
 
-说明：演示数据为 26 条模拟工单 + 12 篇政策文档（`scripts/seed.py`、`data/kb/`），指标用于展示评估方法与链路有效性，不代表线上效果。
+说明：演示数据为 26 条模拟工单 + 12 篇政策文档（`scripts/seed.py`、`data/kb/`），指标用于展示评估方法与链路有效性，不代表线上效果。上述指标在 **SQLite** 种子库上测得；**MySQL 8** 上同一套迁移 + seed + 测试的实测结果见 [docs/EVIDENCE.md](docs/EVIDENCE.md) 第 1.9 节。
 
-## 5. 快速开始（Windows / macOS 通用）
+## 5. 快速开始
+
+### 方式 A：SQLite（零依赖，最低门槛）
 
 ```bash
 python -m venv .venv
@@ -96,6 +98,29 @@ py -3.12 -m scripts.seed --reset
 py -3.12 -m uvicorn app.main:app --port 8000
 ```
 
+### 方式 B：MySQL 8 + Alembic（真实数据库）
+
+```bash
+# 1) 起 MySQL 8（示例为独立实例，端口 3307；也可用现有实例改端口）
+# 2) 建库建账号
+mysql -h127.0.0.1 -P3307 -uroot -p < scripts/mysql_init.sql
+
+# 3) 指向 MySQL 并执行迁移（建 8 张业务表 + alembic_version）
+$env:DATABASE_URL="mysql+pymysql://ticket:ticket@127.0.0.1:3307/ticket_agent?charset=utf8mb4"
+py -3.12 -m alembic upgrade head
+py -3.12 -m scripts.seed --reset
+py -3.12 -m uvicorn app.main:app --port 8000
+```
+
+macOS / Linux 把 `$env:DATABASE_URL=...` 换成 `export DATABASE_URL=...`。
+
+- 迁移自检：`py -3.12 -m alembic current`（应为 `e5475ec4e04c (head)`）、`alembic check`（应输出 `No new upgrade operations detected.`）
+- 库表自检：`py -3.12 -m scripts.mysql_check`（版本 / 表清单 / 各表行数 / Alembic 版本）
+- 双跑测试：`$env:TEST_DATABASE_URL="mysql+pymysql://ticket:ticket@127.0.0.1:3307/ticket_agent_test?charset=utf8mb4"; py -3.12 -m pytest tests -q`
+
+> MySQL 数据与日志全部落在 `D:\MySQL`（可改），不占 C 盘；Windows 下用 `mysqld --defaults-file=D:\MySQL\my.ini` 启动，库为 `ticket_agent` / `ticket_agent_test`，账号 `ticket/ticket`。
+
+
 打开 <http://127.0.0.1:8000/>，演示账号密码均为 `123456`：
 
 ![登录页](docs/shot_login.png)
@@ -106,13 +131,25 @@ py -3.12 -m uvicorn app.main:app --port 8000
 | 主管 | `zhuguan` | 全量工单、报表、知识库、分派 |
 | 客户 | `xiaolin` / `chenyu` | 提交工单、查看自己的记录 |
 
-Docker：`docker compose up --build`，首次启动后灌演示数据：`docker compose exec app python -m scripts.seed --reset`，数据挂在 `./data`。
+### 方式 C：Docker Compose（app + MySQL 一条命令）
+
+```bash
+docker compose up -d --build
+docker compose exec app python -m scripts.seed --reset
+# 打开 http://127.0.0.1:8000/ ；数据卷在 ./data（MySQL 数据在 ./data/mysql）
+```
+
+compose 里两个服务：`db`（mysql:8.0，utf8mb4，healthcheck）+ `app`（启动时自动 `alembic upgrade head` 再起 uvicorn，依赖 db 健康后启动）。
 
 ## 6. 测试
 
 ```bash
 pytest -q                    # 11 个测试：鉴权、权限、状态机、分页、Agent 降级
 py -3.12 scripts/smoke.py    # 末尾到末尾冒烟：健康检查 → 登录 → 列表 → 分类 → 建议
+
+# 同一套测试在 MySQL 上再跑一遍
+$env:TEST_DATABASE_URL="mysql+pymysql://ticket:ticket@127.0.0.1:3307/ticket_agent_test?charset=utf8mb4"
+py -3.12 -m pytest tests -q
 ```
 
 ## 7. 主要接口
@@ -136,7 +173,7 @@ py -3.12 scripts/smoke.py    # 末尾到末尾冒烟：健康检查 → 登录 �
 - **不用 LangChain/LangGraph**：编排只有 4 步，自研 200 行更可控——尤其"引用校验失败必须回退模板"这种业务约束，框架里反而绕。LangGraph 对照版列入 Roadmap。
 - **强制引用 + 拒答**：宁可回答"建议转人工"，也不让模型编政策时效。引用校验用正则提取 `[n]`，与检索结果下标比对，越界/缺失即回退模板。
 - **阈值 0.80 / 300 元 / 3.0**：置信度低说明分类不确定；金额大保证不误退款；检索分低说明政策覆盖不到。三个条件任一不满足都不自动，宁可多转人工。
-- **SQLite 起步**：演示零依赖；SQLAlchemy 层不写方言特性，改 `DATABASE_URL` 即切 MySQL（CI 亦用 SQLite）。
+- **SQLite 起步、MySQL 双跑**：演示零依赖；生产路径用 MySQL 8 + Alembic 迁移（`migrations/`），CI 里 SQLite 与 MySQL 两套测试并行跑。SQLAlchemy 层不写方言特性，切库只改 `DATABASE_URL`；迁移文件由 `alembic revision --autogenerate` 生成、`alembic check` 防止模型漂移。
 - **前端手写 Vue 无构建**：单文件可读可改、本地 vendor 无网络依赖，符合"能看懂、能连接口、能改"的目标；生产可换 Vite + 组件库。
 - **降级优先**：无 Key / 超时 / 429 时规则分类 + 模板回复，并把 `source`、失败原因写进 `agent_runs`，保证演示与 CI 稳定。
 
@@ -152,18 +189,22 @@ ticket_agent/
 │  ├─ llm.py           DeepSeek 调用（超时、重试、JSON 模式）
 │  ├─ routers/         auth / tickets / agent_api / kb / stats
 │  └─ security.py      JWT + bcrypt
+├─ migrations/          Alembic 迁移（versions/e5475ec4e04c_initial_schema.py）
+├─ alembic.ini          迁移配置（从 app.config.DB_URL 读取连接）
 ├─ static/             无构建 Vue3 前端（本地 vendor）
 ├─ data/kb/            12 篇售后政策 Markdown
-├─ scripts/            seed.py / smoke.py / eval.py
-├─ tests/              pytest（11 项）
+├─ scripts/            seed.py / smoke.py / eval.py / mysql_check.py / mysql_init.sql / verify_evidence.py
+├─ tests/              pytest（11 项，SQLite / MySQL 双跑）
 ├─ eval/results/       分类与引用评估原始 JSON
-├─ Dockerfile · docker-compose.yml · .github/workflows/ci.yml
+├─ evidence/artifacts/ 指标、MySQL 双跑、pytest 的原始产物
+├─ Dockerfile · docker-compose.yml（app + mysql:8.0）· .github/workflows/ci.yml
 ```
 
 ## 10. 已知限制 / Roadmap
 
+- [x] MySQL 8 接入：Alembic 迁移、seed、SQLite / MySQL 双跑测试（本地 + CI）
 - [ ] LangGraph 版本 Agent（对比自研编排的可观测性差异）
 - [ ] MCP Server：把查订单/查政策/建退款暴露为标准工具
-- [ ] MySQL 切换压测与索引优化（当前 SQLite 单机）
+- [ ] MySQL 并发压测与慢查询/索引优化（当前只做了正确性与双跑验证）
 - [ ] SSE 流式生成草稿（当前一次性返回）
 - [ ] 真实语料替换模拟工单，重跑评估

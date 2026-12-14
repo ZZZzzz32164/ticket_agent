@@ -1,17 +1,41 @@
 services:
+  db:
+    image: mysql:8.0
+    container_name: ticket_agent_db
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: ticket_agent
+      MYSQL_USER: ticket
+      MYSQL_PASSWORD: ticket
+    ports:
+      - "3307:3306"
+    volumes:
+      - ./data/mysql:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uticket", "-pticket"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
   app:
     build: .
     container_name: ticket_agent
+    command: sh -c "alembic upgrade head && python -m uvicorn app.main:app --host 0.0.0.0 --port 8000"
     ports:
       - "8000:8000"
     environment:
-      DATABASE_URL: sqlite:////app/data/ticket_agent.db
+      DATABASE_URL: mysql+pymysql://ticket:ticket@db:3306/ticket_agent?charset=utf8mb4
       JWT_SECRET: ${JWT_SECRET:-dev-secret-change-me}
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
       DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-chat}
       LLM_ENABLED: ${LLM_ENABLED:-1}
       AUTO_CONFIDENCE: ${AUTO_CONFIDENCE:-0.80}
       AUTO_MAX_AMOUNT: ${AUTO_MAX_AMOUNT:-300}
+    depends_on:
+      db:
+        condition: service_healthy
     volumes:
       - ./data:/app/data
     restart: unless-stopped

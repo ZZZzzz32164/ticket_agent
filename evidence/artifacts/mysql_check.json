@@ -1,0 +1,29 @@
+{
+  "dialect": "mysql",
+  "dsn": "127.0.0.1:3307/ticket_agent?charset=utf8mb4",
+  "version": "8.0.37",
+  "current_db": "ticket_agent",
+  "tables": [
+    "agent_runs",
+    "alembic_version",
+    "feedback",
+    "kb_chunks",
+    "kb_docs",
+    "messages",
+    "ticket_logs",
+    "tickets",
+    "users"
+  ],
+  "row_counts": {
+    "agent_runs": 13,
+    "alembic_version": 1,
+    "feedback": 10,
+    "kb_chunks": 12,
+    "kb_docs": 12,
+    "messages": 50,
+    "ticket_logs": 50,
+    "tickets": 26,
+    "users": 5
+  },
+  "alembic_version": "e5475ec4e04c"
+}

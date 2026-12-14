@@ -15,6 +15,8 @@ COPY app ./app
 COPY data ./data
 COPY static ./static
 COPY scripts ./scripts
+COPY migrations ./migrations
+COPY alembic.ini .
 
 RUN mkdir -p /app/data
 EXPOSE 8000
