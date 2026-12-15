@@ -39,8 +39,8 @@
 **AI 侧**
 
 - `POST /api/agent/classify`：意图（退款/换货/物流/质量/发票/其他）+ 优先级 + 情绪 + 金额 + 置信度
-- `POST /api/agent/suggest`：检索政策 → 生成 ≤150 字草稿 → 每个结论带 `[n]` → 校验引用是否越界/缺失 → 不合格回退模板；检索分低于阈值直接拒答
-- `POST /api/agent/run`：一次性跑完「分类 → 检索 → 草稿 → 决策」，把分类/决策写回工单，前端展示
+- `POST /api/tickets/{id}/suggest`：检索政策 → 生成 ≤150 字草稿 → 每个结论带 `[n]` → 校验引用是否越界/缺失 → 不合格回退模板；检索分低于阈值直接拒答
+- 建单（`POST /api/tickets`）时一次性跑完「分类 → 检索 → 草稿 → 决策」，把分类/决策写回工单，前端展示；`GET /api/agent/runs` 可回查每次运行
 - 决策规则（三个阈值均可 `.env` 覆盖）：置信度 `< 0.80` 或 金额 `> 300` 或 情绪为负 → 不自动；其余自动回复；检索无命中 → 转人工
 - 降级：未配置 API Key 或调用失败 → 规则分类 + 模板回复，功能不中断
 
@@ -156,17 +156,27 @@ py -3.12 -m pytest tests -q
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| POST | `/api/auth/login` | JWT 登录 |
-| GET/POST | `/api/tickets` | 工单列表（状态/分类/优先级/关键词/只看我的/分页）、新建 |
-| GET/PATCH | `/api/tickets/{id}` | 详情、修改状态/分派/优先级 |
-| POST | `/api/tickets/{id}/messages` | 追加消息（客户/客服） |
-| POST | `/api/agent/classify` | 分类 + 定级 + 情绪 |
-| POST | `/api/agent/suggest` | 带引用的建议回复（可带 ticket_id） |
-| POST | `/api/agent/run` | 分类→检索→草稿→决策 全流程，并写回工单 |
-| POST | `/api/tickets/{id}/adopt` | 采纳 AI 草稿（打 `ai_draft` 标记） |
-| GET/POST | `/api/kb/docs` | 知识库列表、导入 Markdown |
-| GET | `/api/stats/overview` | 报表数据 |
 | GET | `/health` | 健康检查（db / llm 状态） |
+| GET | `/` | 前端页面（静态资源托管于 `/static`） |
+| POST | `/api/auth/register` | 注册（客户角色） |
+| POST | `/api/auth/login` | JWT 登录 |
+| GET | `/api/auth/me` | 当前登录用户 |
+| GET | `/api/auth/users` | 客服 / 主管列表（分派用，需职员权限） |
+| POST | `/api/tickets` | 新建工单，提交后立即做 AI 分类 / 定级 / 分流 |
+| GET | `/api/tickets` | 工单列表（状态 / 分类 / 优先级 / 关键词 / 只看我的 / 分页） |
+| GET | `/api/tickets/{id}` | 工单详情（消息时间线、AI 依据） |
+| PATCH | `/api/tickets/{id}` | 修改状态 / 分派 / 优先级 / 分类（按角色校验） |
+| POST | `/api/tickets/{id}/messages` | 追加消息；采纳 AI 草稿时写 `is_ai_draft=true` |
+| POST | `/api/tickets/{id}/suggest` | 基于工单上下文生成带 `[n]` 引用的建议回复（可拒答） |
+| POST | `/api/tickets/{id}/feedback` | 对 AI 建议 / 回复打分反馈 |
+| POST | `/api/agent/classify` | 仅做分类 + 定级 + 情绪（不写回工单） |
+| GET | `/api/agent/runs` | Agent 运行记录（审计 / 调试） |
+| GET | `/api/kb/search` | 售后政策知识库检索（返回片段与分数） |
+| POST | `/api/kb/ingest` | 导入 Markdown 文档并入库 |
+| POST | `/api/kb/reindex` | 重建知识库索引 |
+| GET | `/api/kb/docs` | 知识库文档列表 |
+| GET | `/api/stats/overview` | 报表总览（工单量 / 状态 / 分类 / AI 指标） |
+| GET | `/api/stats/daily` | 近 N 日工单新增 / 关闭趋势 |
 
 ## 8. 关键决策（面试可讲）
 
