@@ -79,7 +79,7 @@ flowchart LR
 | 分类平均延迟 | **2584 ms/条**（DeepSeek API） | 同上 |
 | 自动解决率（演示数据） | **60.0%** | `/api/stats/overview` |
 | AI 建议采纳率（演示数据） | **69.2%**（9/13） | 同上 |
-| 单元 + 接口测试 | **11 passed** | `pytest -q` |
+| 单元 + 接口测试 | **12 passed** | `pytest -q` |
 
 说明：演示数据为 26 条模拟工单 + 12 篇政策文档（`scripts/seed.py`、`data/kb/`），指标用于展示评估方法与链路有效性，不代表线上效果。上述指标在 **SQLite** 种子库上测得；**MySQL 8** 上同一套迁移 + seed + 测试的实测结果见 [docs/EVIDENCE.md](docs/EVIDENCE.md) 第 1.9 节。
 
@@ -144,7 +144,7 @@ compose 里两个服务：`db`（mysql:8.0，utf8mb4，healthcheck）+ `app`（�
 ## 6. 测试
 
 ```bash
-pytest -q                    # 11 个测试：鉴权、权限、状态机、分页、Agent 降级
+pytest -q                    # 12 个测试：鉴权、权限隔离、状态机、知识库、Agent 降级、daily 报表
 py -3.12 scripts/smoke.py    # 末尾到末尾冒烟：健康检查 → 登录 → 列表 → 分类 → 建议
 
 # 同一套测试在 MySQL 上再跑一遍
@@ -194,7 +194,7 @@ ticket_agent/
 ├─ static/             无构建 Vue3 前端（本地 vendor）
 ├─ data/kb/            12 篇售后政策 Markdown
 ├─ scripts/            seed.py / smoke.py / eval.py / mysql_check.py / mysql_init.sql / verify_evidence.py
-├─ tests/              pytest（11 项，SQLite / MySQL 双跑）
+├─ tests/              pytest（12 项，SQLite / MySQL 双跑）
 ├─ eval/results/       分类与引用评估原始 JSON
 ├─ evidence/artifacts/ 指标、MySQL 双跑、pytest 的原始产物
 ├─ Dockerfile · docker-compose.yml（app + mysql:8.0）· .github/workflows/ci.yml

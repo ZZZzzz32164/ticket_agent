@@ -105,3 +105,64 @@ def test_stats_overview(client, staff):
     body = r.json()
     assert body["total"] >= 1
     assert "by_status" in body and "by_category" in body
+
+
+def test_stats_daily_buckets_by_date(client, staff, customer):
+    """SQLite / MySQL 双跑回归：daily 按日期分桶必须命中。
+
+    MySQL 的 func.date() 返回 datetime.date，而 SQLite 返回字符串；
+    若字典键不统一，MySQL 下 created/closed 会全部查不到（恒为 0）。
+    """
+    from datetime import datetime, timedelta
+
+    from app.db import SessionLocal
+    from app.models import Ticket, User
+
+    headers = staff["boss"]
+    before = {
+        row["date"]: row
+        for row in client.get("/api/stats/daily", params={"days": 3}, headers=headers).json()
+    }
+
+    db = SessionLocal()
+    try:
+        cust = db.query(User).filter(User.username == "cust1").first()
+        assert cust is not None
+        today = datetime.now().replace(hour=10, minute=0, second=0, microsecond=0)
+        yesterday = today - timedelta(days=1)
+        db.add(
+            Ticket(
+                order_no="DAILY-1",
+                title="昨日工单（daily 回归）",
+                content="daily 测试",
+                customer_id=cust.id,
+                status="closed",
+                created_at=yesterday,
+                closed_at=yesterday + timedelta(hours=2),
+            )
+        )
+        db.add(
+            Ticket(
+                order_no="DAILY-2",
+                title="今日工单（daily 回归）",
+                content="daily 测试",
+                customer_id=cust.id,
+                status="closed",
+                created_at=today,
+                closed_at=today + timedelta(hours=1),
+            )
+        )
+        db.commit()
+    finally:
+        db.close()
+
+    r = client.get("/api/stats/daily", params={"days": 3}, headers=headers)
+    assert r.status_code == 200, r.text
+    rows = {row["date"]: row for row in r.json()}
+    assert len(rows) == 3
+    for day in (yesterday.date().isoformat(), today.date().isoformat()):
+        assert day in rows
+        assert rows[day]["created"] == before[day]["created"] + 1
+        assert rows[day]["closed"] == before[day]["closed"] + 1
+    # 客户无权查看报表
+    assert client.get("/api/stats/daily", headers=customer).status_code == 403

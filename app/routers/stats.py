@@ -69,18 +69,22 @@ def overview(user=Depends(security.staff_only), db: Session = Depends(get_db)):
 @router.get("/daily")
 def daily(days: int = Query(7, ge=1, le=30), user=Depends(security.staff_only), db: Session = Depends(get_db)):
     start = date.today() - timedelta(days=days - 1)
-    created = dict(
-        db.query(func.date(Ticket.created_at), func.count(Ticket.id))
+    # SQLite 的 func.date() 返回 'YYYY-MM-DD' 字符串，MySQL 返回 datetime.date；
+    # 统一转成 ISO 字符串作为键，避免 MySQL 下用字符串查不到而统计恒为 0。
+    created = {
+        str(k): v
+        for k, v in db.query(func.date(Ticket.created_at), func.count(Ticket.id))
         .filter(func.date(Ticket.created_at) >= start.isoformat())
         .group_by(func.date(Ticket.created_at))
         .all()
-    )
-    closed = dict(
-        db.query(func.date(Ticket.closed_at), func.count(Ticket.id))
+    }
+    closed = {
+        str(k): v
+        for k, v in db.query(func.date(Ticket.closed_at), func.count(Ticket.id))
         .filter(Ticket.closed_at.isnot(None), func.date(Ticket.closed_at) >= start.isoformat())
         .group_by(func.date(Ticket.closed_at))
         .all()
-    )
+    }
     out = []
     for i in range(days):
         day = (start + timedelta(days=i)).isoformat()

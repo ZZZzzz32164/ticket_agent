@@ -149,7 +149,7 @@ def main() -> int:
                 break
             except UnicodeDecodeError:
                 continue
-        check("pytest 记录为 11 passed", "11 passed" in content, "evidence/artifacts/pytest.txt")
+        check("pytest 记录为 12 passed", "12 passed" in content, "evidence/artifacts/pytest.txt")
 
     # 3.1) MySQL 双跑证据
     mysql_check = ROOT / "evidence" / "artifacts" / "mysql_check.json"
@@ -171,7 +171,7 @@ def main() -> int:
               json.dumps(hm, ensure_ascii=False))
     pytest_mysql = ROOT / "evidence" / "artifacts" / "pytest_mysql.txt"
     if pytest_mysql.exists():
-        check("MySQL 上 pytest 11 passed", "11 passed" in pytest_mysql.read_text(encoding="utf-8"),
+        check("MySQL 上 pytest 12 passed", "12 passed" in pytest_mysql.read_text(encoding="utf-8"),
               "evidence/artifacts/pytest_mysql.txt")
     alembic_txt = ROOT / "evidence" / "artifacts" / "alembic_mysql.txt"
     if alembic_txt.exists():
