@@ -20,9 +20,9 @@
 git clone https://github.com/ZZZzzz32164/ticket_agent.git && cd ticket_agent
 python -m venv .venv && .venv\Scripts\activate          # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
-python -m pytest -q                                     # 期望：12 passed
-python -m scripts.verify_evidence                       # 期望：24 项全部 PASS
-python -m scripts.verify_evidence --live                # 额外校验运行中的服务（27 项）
+python -m pytest -q                                     # 期望：20 passed
+python -m scripts.verify_evidence                       # 期望：27 项全部 PASS
+python -m scripts.verify_evidence --live                # 额外校验运行中的服务（30 项）
 python -m scripts.verify_evidence --tests               # 额外真实跑测试后再判定
 ```
 
@@ -35,7 +35,7 @@ python -m alembic upgrade head && python -m alembic current && python -m alembic
 python -m scripts.seed --reset
 python -m scripts.mysql_check                           # 版本/表/行数/Alembic 版本
 $env:TEST_DATABASE_URL="mysql+pymysql://ticket:ticket@127.0.0.1:3307/ticket_agent_test?charset=utf8mb4"
-python -m pytest tests -q                               # 期望：12 passed
+python -m pytest tests -q                               # 期望：20 passed
 ```
 
 服务态验证：`python -m uvicorn app.main:app --port 8000`，浏览器 `http://127.0.0.1:8000/` 用 `kefu01 / 123456` 登录；或 `python -m scripts.verify_evidence --live`。
@@ -107,15 +107,15 @@ python -m pytest tests -q                               # 期望：12 passed
 | 代码 | `app/llm.py:18` `enabled()`；`:22 chat()` 失败抛 `LLMError` | 无 Key 时 `enabled()` 为 False |
 | 降级 | `app/agent.py:43` `_rule_classify()`；`:124` `_template_reply()` | 关键词规则 + 模板话术 + 拒答 |
 | CI 证据 | `.github/workflows/ci.yml` 中 `LLM_ENABLED: "0"` | 三个 job 都在无 Key 下运行 |
-| 本地验证 | `LLM_ENABLED=0 python -m pytest -q` | 12 passed（不触发任何外部调用） |
+| 本地验证 | `LLM_ENABLED=0 python -m pytest -q` | 20 passed（不触发任何外部调用） |
 
-### 1.7 「docker-compose 一键启动、pytest 12 项通过、GitHub Actions 测试与镜像构建（含 MySQL）」
+### 1.7 「docker-compose 一键启动、pytest 20 项通过、GitHub Actions 测试与镜像构建（含 MySQL）」
 
 | 证据类型 | 位置 | 说明 |
 |---|---|---|
-| 部署 | `docker-compose.yml`：`db`（mysql:8.0，utf8mb4，healthcheck，`./data/mysql` 卷）+ `app`（启动命令 `alembic upgrade head && uvicorn`，`DATABASE_URL` 指向 db，`depends_on: service_healthy`） | 数据卷 `./data`，端口 8000 / 3307 |
+| 部署 | `docker-compose.yml`：`db`（mysql:8.0，utf8mb4，healthcheck，`./data/mysql` 卷）+ `app`（启动命令 `alembic upgrade head && uvicorn`，`DATABASE_URL` 指向 db，`depends_on: service_healthy`，`JWT_SECRET` 必填） | 数据卷 `./data`，端口 8000 / 3308（容器内 MySQL 3306） |
 | Dockerfile | 内置 `HEALTHCHECK`，`COPY migrations` + `alembic.ini`，容器内可直接执行 `alembic upgrade head` | |
-| 测试 | `tests/conftest.py` 支持 `TEST_DATABASE_URL` 覆盖；`tests/test_api.py` 12 个用例 | 同套测试在 SQLite 与 MySQL 上各 12 passed |
+| 测试 | `tests/conftest.py` 支持 `TEST_DATABASE_URL` 覆盖；`tests/test_api.py` + `test_agent_rules.py` + `test_llm.py` 共 20 个用例 | 同套测试在 SQLite 与 MySQL 上各 20 passed |
 | CI | `.github/workflows/ci.yml`：`test`（SQLite：pytest + seed + smoke）、`mysql`（service + `alembic upgrade/current/check` + pytest）、`docker`（`docker build` + `docker compose up -d --build` + seed + `/health` + `scripts.mysql_check` + 失败日志 + down） | 三 job 见 Actions |
 | 自检 | `python -m scripts.verify_evidence --tests` | 现场再跑一遍 pytest 并比对 |
 
@@ -138,9 +138,24 @@ python -m pytest tests -q                               # 期望：12 passed
 | 迁移日志 | `evidence/artifacts/alembic_mysql.txt`（1574B，前缀 `81EC2F2ABB2C6524`） | `e5475ec4e04c (head)` + `No new upgrade operations detected.` |
 | 运行态 | `evidence/artifacts/health_mysql.json`（106B，前缀 `37602CF3F36420A3`） | `{"status":"ok","db":"mysql","db_ok":true,"llm":true}` |
 | 业务指标 | `evidence/artifacts/stats_mysql.json`（696B，前缀 `78D0F136A7AE5752`） | `total=26, auto_resolve_rate=0.6, adopt_rate=0.6429(9/14)` |
-| 双跑测试 | `evidence/artifacts/pytest_mysql.txt`（1472B，前缀 `8077301F2F1D6382`） | `12 passed, 17 warnings`（MySQL）；SQLite 见 `pytest.txt` |
+| 双跑测试 | `evidence/artifacts/pytest_mysql.txt`（101B，前缀 `3B2356F0CE6F772D`） | `20 passed`（MySQL）；SQLite 见 `pytest.txt` |
 | 冒烟 | `evidence/artifacts/smoke_mysql.txt`（1505B，前缀 `C59FD81FEC3A0D4C`） | 健康 → 登录 → 列表 26 → 分类 → 建议 200 |
 | 复现命令 | 见第 0 节 | `mysql_check.py` 支持 `--out` 直接产出 JSON |
+
+### 1.10 「按问题清单修复：安全默认值 / 评估隔离 / LLM 重试策略 / 依赖锁定 / 20 个测试双跑」
+
+| 证据类型 | 位置 | 说明 |
+|---|---|---|
+| JWT 启动校验 | `app/config.py`（未设置时 `secrets.token_urlsafe(48)`；<32 字节启动 `RuntimeError`） | 本地 `.env` 已轮换为 75 字符随机串；`tests/conftest.py` 用 ≥32 字节测试密钥 |
+| CORS 白名单 | `app/config.py` `CORS_ORIGINS` + `app/main.py` | 默认 `http://127.0.0.1:8000,http://localhost:8000`，不再 `allow_origins=["*"]` |
+| 权限收紧 | `app/routers/kb.py`（检索需职员登录）、`app/routers/tickets.py`（客户改优先级/分类 403）、`app/routers/agent_api.py`（`ticket_id` 不存在 404） | 对应单测：未登录 401 / 客户 403 / 404 |
+| 评估隔离 | `app/agent.py` `classify(..., log=True)`、`suggest_reply(..., log=True)`；`scripts/eval.py` 传 `log=False` | `test_agent_calls_can_skip_run_log`：调用前后 `AgentRun` 计数不变 |
+| 拒答阈值统一 | `app/agent.py should_refuse()`（`run_triage` 与 `suggest_reply` 共用） | `test_should_refuse_threshold`：2.99 拒 / 3.0 不拒 |
+| LLM 重试策略 | `app/llm.py` 只重试 429 / 5xx / 网络异常，4xx 直接 `LLMError` | `tests/test_llm.py`：400 仅 1 次调用；503 后成功共 2 次 |
+| compose 端口与密钥 | `docker-compose.yml`：`3308:3306`；`JWT_SECRET:?` 必填校验；CI docker job 注入 `JWT_SECRET` | `verify_evidence.py` 静态检查 |
+| 依赖锁定 | `requirements.txt` 12 个直接依赖全部 `==` | `verify_evidence.py` 静态检查 |
+| 测试 12 → 20 | `tests/test_api.py`（新增 4 个 + 知识库鉴权/拒答断言）、`tests/test_agent_rules.py`、`tests/test_llm.py` | SQLite / MySQL 各 `20 passed`；产物哈希见 §2 |
+| 日期分桶修复（前一步） | `app/routers/stats.py`：`str(k)` 统一 SQLite（str）/ MySQL（date）键 | `test_stats_daily_buckets_by_date`，SQLite + MySQL 双跑通过 |
 
 ---
 
@@ -150,11 +165,11 @@ python -m pytest tests -q                               # 期望：12 passed
 |---|---|---|---|
 | `eval/results/eval_20261213_193842.json` | 9710 B | `FFF9E9563E7EBEC5` | 分类 + 回复评估原始结果 |
 | `evidence/artifacts/stats_overview.json` | 928 B | `F6013F300588D0FE` | SQLite `--reset` 后从运行中服务抓取的业务指标 |
-| `evidence/artifacts/pytest.txt` | 1472 B | `1D441EDD5AD464A2` | 本地 SQLite pytest 原始输出（12 passed，UTF-8） |
+| `evidence/artifacts/pytest.txt` | 101 B | `EA6D7377FF4BD9AE` | 本地 SQLite pytest 原始输出（20 passed，UTF-8） |
 | `evidence/artifacts/mysql_check.json` | 580 B | `5BA9ABB4CA2FDE74` | MySQL 版本/表/行数/Alembic 版本 |
 | `evidence/artifacts/health_mysql.json` | 106 B | `37602CF3F36420A3` | MySQL 运行态 `/health` |
 | `evidence/artifacts/stats_mysql.json` | 696 B | `78D0F136A7AE5752` | MySQL 运行态业务指标 |
-| `evidence/artifacts/pytest_mysql.txt` | 1472 B | `8077301F2F1D6382` | MySQL pytest 原始输出（12 passed） |
+| `evidence/artifacts/pytest_mysql.txt` | 101 B | `3B2356F0CE6F772D` | MySQL pytest 原始输出（20 passed） |
 | `evidence/artifacts/alembic_mysql.txt` | 1574 B | `81EC2F2ABB2C6524` | alembic current/check 输出 |
 | `evidence/artifacts/smoke_mysql.txt` | 1505 B | `C59FD81FEC3A0D4C` | MySQL 上 `smoke.py` 冒烟输出 |
 | `docs/shot_login.png` | 376469 B | `54B1A96FA01BCAAB` | 登录页（产品定位） |
@@ -196,13 +211,13 @@ python -m pytest tests -q                               # 期望：12 passed
 4. **容器本机未跑通**：本机没有 Docker；镜像构建与 `docker compose up` 起栈冒烟由 CI 的 `docker` job 验证（见 Actions），本机只验证了源码 + 本机 MySQL 实例这条路径。
 5. **检索是 BM25 + 词面匹配**：没有向量召回；升级路径已在 `app/rag.py` 预留 `Retriever` 抽象（面试可讲"下一步接 embedding + RRF"）。
 6. **MySQL 只做到双跑与正确性验证**：迁移、seed、同套测试、健康检查都通过；**并发压测、慢查询与索引调优、主从/连接池上限**尚未做，面试要主动区分"能双跑"和"生产级数据库运维"。
-7. **本机 MySQL 是独立实例**：`D:\MySQL`（端口 3307，root/root，账号 ticket/ticket），为避开 C 盘空间单独初始化，不是机房/容器方案；CI 里用的是 `mysql:8.0` service。
+7. **本机 MySQL 是独立实例**：`D:\MySQL`（端口 3307，root/root，账号 ticket/ticket），为避开 C 盘空间单独初始化，不是机房/容器方案；compose 容器 db 映射宿主 3308；CI 里用的是 `mysql:8.0` service。
 
 ---
 
 ## 5. 与简历一一对应的自检结果
 
-运行 `python -m scripts.verify_evidence` 会输出下表（当前仓库状态，**24 项**；加 `--live` 会再追加 3 项在线检查，共 27 项）：
+运行 `python -m scripts.verify_evidence` 会输出下表（当前仓库状态，**27 项**；加 `--live` 会再追加 3 项在线检查，共 30 项）：
 
 | # | 检查项 | 结果 |
 |---|---|---|
@@ -216,17 +231,20 @@ python -m pytest tests -q                               # 期望：12 passed
 | 11 | CI 含 pytest 与镜像构建 | ✅ PASS |
 | 12 | CI docker job 含 compose 起栈验证 | ✅ PASS |
 | 13 | compose 编排 app + MySQL（db 服务 + 自动迁移） | ✅ PASS |
-| 14 | Alembic 迁移可用（ini + versions） | ✅ PASS |
-| 15 | 依赖含 pymysql / alembic / cryptography | ✅ PASS |
-| 16 | README 链接证据链 | ✅ PASS |
-| 17 | pytest 记录为 12 passed（SQLite） | ✅ PASS |
-| 18 | MySQL 实例与迁移已实测（8.0.37，9 表，行数匹配） | ✅ PASS |
-| 19 | `/health` 在 MySQL 上返回 `db=mysql` | ✅ PASS |
-| 20 | MySQL 上 pytest 12 passed | ✅ PASS |
-| 21 | `alembic current` = head 且 `check` 无漂移 | ✅ PASS |
-| 22 | 自动解决率 = 60%（SQLite 种子） | ✅ PASS |
-| 23 | AI 采纳率 = 69.2%（9/13，SQLite 种子） | ✅ PASS |
-| 24 | 当前分支 main 且有提交 | ✅ PASS |
+| 14 | compose 端口避冲突且强制 JWT_SECRET | ✅ PASS |
+| 15 | Alembic 迁移可用（ini + versions） | ✅ PASS |
+| 16 | 依赖含 pymysql / alembic / cryptography | ✅ PASS |
+| 17 | requirements 依赖版本全部锁定（==） | ✅ PASS |
+| 18 | README 链接证据链 | ✅ PASS |
+| 19 | 安全默认值：JWT 启动校验 + CORS 白名单 | ✅ PASS |
+| 20 | pytest 记录为 20 passed（SQLite） | ✅ PASS |
+| 21 | MySQL 实例与迁移已实测（8.0.37，9 表，行数匹配） | ✅ PASS |
+| 22 | `/health` 在 MySQL 上返回 `db=mysql` | ✅ PASS |
+| 23 | MySQL 上 pytest 20 passed | ✅ PASS |
+| 24 | `alembic current` = head 且 `check` 无漂移 | ✅ PASS |
+| 25 | 自动解决率 = 60%（SQLite 种子） | ✅ PASS |
+| 26 | AI 采纳率 = 69.2%（9/13，SQLite 种子） | ✅ PASS |
+| 27 | 当前分支 main 且有提交 | ✅ PASS |
 | +1 | 本地服务 `/health` 正常（`--live`） | ✅ PASS |
 | +2 | 在线数据库类型可识别（sqlite/mysql）（`--live`） | ✅ PASS |
 | +3 | 在线统计与证据一致（容差）（`--live`） | ✅ PASS |

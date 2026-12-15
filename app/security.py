@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """密码哈希（bcrypt）、JWT 签发/校验、当前用户与角色鉴权依赖。"""
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import bcrypt
 import jwt
@@ -30,7 +30,7 @@ def create_token(user: User) -> str:
     payload = {
         "sub": str(user.id),
         "role": user.role,
-        "exp": datetime.utcnow() + timedelta(minutes=JWT_TTL_MINUTES),
+        "exp": datetime.now(timezone.utc) + timedelta(minutes=JWT_TTL_MINUTES),
     }
     return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALG)
 

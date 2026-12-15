@@ -38,13 +38,19 @@ def chat(messages, temperature=0.0, max_tokens=800, json_mode=False) -> str:
         try:
             with httpx.Client(timeout=TIMEOUT) as client:
                 resp = client.post(url, json=payload, headers=headers)
-            if resp.status_code in (429, 500, 502, 503, 504):
+            if resp.status_code >= 500 or resp.status_code == 429:
                 last = "HTTP %d" % resp.status_code
-                raise LLMError(last)
-            resp.raise_for_status()
+                if attempt < RETRIES - 1:
+                    time.sleep(1.5 * (attempt + 1))
+                    continue
+                break
+            if resp.status_code >= 400:
+                # 4xx（除 429）是确定性错误（鉴权 / 参数 / 余额不足），重试没有意义
+                raise LLMError("LLM 调用失败：HTTP %d %s" % (resp.status_code, resp.text[:120]))
             return resp.json()["choices"][0]["message"]["content"]
-        except Exception as exc:  # noqa: BLE001
+        except (httpx.TimeoutException, httpx.TransportError) as exc:
             last = "%s: %s" % (type(exc).__name__, exc)
             if attempt < RETRIES - 1:
                 time.sleep(1.5 * (attempt + 1))
+            continue
     raise LLMError("LLM 调用失败：%s" % last)

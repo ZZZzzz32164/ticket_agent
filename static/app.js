@@ -286,10 +286,4 @@ const vm = createApp({
 });
 
 vm.use(ElementPlus);
-// 调试钩子：仅带 ?debug=1 时暴露根组件实例，便于自动化截图/演示
-const qp = new URLSearchParams(location.search);
-const instance = vm.mount("#app");
-if (qp.get("debug")) window.__vm = instance;
-if (qp.get("open")) setTimeout(() => window.__vm && window.__vm.openTicket(Number(qp.get("open"))), 1200);
-if (qp.get("view")) setTimeout(() => window.__vm && window.__vm.switchView(qp.get("view")), 1600);
-if (qp.get("suggest")) setTimeout(() => window.__vm && window.__vm.runSuggest(), 3600);
+vm.mount("#app");

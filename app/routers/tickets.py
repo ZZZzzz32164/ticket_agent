@@ -128,11 +128,17 @@ def update_ticket(
             ticket.status = "assigned"
         _log(db, ticket.id, user.id, "assign", "分派给 " + assignee.name)
     if body.priority is not None:
+        if user.role == "customer":
+            raise HTTPException(status_code=403, detail="客户不能修改优先级")
         if body.priority not in agent.PRIORITIES:
             raise HTTPException(status_code=400, detail="非法优先级")
         ticket.priority = body.priority
         _log(db, ticket.id, user.id, "priority", "优先级改为 " + body.priority)
     if body.category is not None:
+        if user.role == "customer":
+            raise HTTPException(status_code=403, detail="客户不能修改分类")
+        if body.category not in agent.CATEGORIES:
+            raise HTTPException(status_code=400, detail="非法分类")
         ticket.category = body.category
     if body.status is not None:
         if body.status not in STATUSES:

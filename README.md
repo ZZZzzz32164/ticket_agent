@@ -79,7 +79,7 @@ flowchart LR
 | 分类平均延迟 | **2584 ms/条**（DeepSeek API） | 同上 |
 | 自动解决率（演示数据） | **60.0%** | `/api/stats/overview` |
 | AI 建议采纳率（演示数据） | **69.2%**（9/13） | 同上 |
-| 单元 + 接口测试 | **12 passed** | `pytest -q` |
+| 单元 + 接口测试 | **20 passed**（SQLite / MySQL 双跑） | `pytest -q` |
 
 说明：演示数据为 26 条模拟工单 + 12 篇政策文档（`scripts/seed.py`、`data/kb/`），指标用于展示评估方法与链路有效性，不代表线上效果。上述指标在 **SQLite** 种子库上测得；**MySQL 8** 上同一套迁移 + seed + 测试的实测结果见 [docs/EVIDENCE.md](docs/EVIDENCE.md) 第 1.9 节。
 
@@ -92,7 +92,7 @@ python -m venv .venv
 .venv\Scripts\activate          # macOS: source .venv/bin/activate
 pip install -r requirements.txt
 
-copy .env.example .env          # 填入 DEEPSEEK_API_KEY；不填则自动降级规则模式
+copy .env.example .env          # 填 DEEPSEEK_API_KEY（不填降级规则模式）与 JWT_SECRET（>=32 字节，生成见 .env.example）
 
 py -3.12 -m scripts.seed --reset
 py -3.12 -m uvicorn app.main:app --port 8000
@@ -134,17 +134,19 @@ macOS / Linux 把 `$env:DATABASE_URL=...` 换成 `export DATABASE_URL=...`。
 ### 方式 C：Docker Compose（app + MySQL 一条命令）
 
 ```bash
+# 1) 设置 JWT_SECRET（>=32 字节；compose 未设置会直接报错；也可写进 .env 由 compose 自动读取）
+$env:JWT_SECRET=(py -3.12 -c "import secrets; print(secrets.token_urlsafe(48))")
 docker compose up -d --build
 docker compose exec app python -m scripts.seed --reset
-# 打开 http://127.0.0.1:8000/ ；数据卷在 ./data（MySQL 数据在 ./data/mysql）
+# 打开 http://127.0.0.1:8000/ ；数据卷在 ./data（MySQL 数据在 ./data/mysql，宿主端口 3308）
 ```
 
-compose 里两个服务：`db`（mysql:8.0，utf8mb4，healthcheck）+ `app`（启动时自动 `alembic upgrade head` 再起 uvicorn，依赖 db 健康后启动）。
+compose 里两个服务：`db`（mysql:8.0，utf8mb4，healthcheck，宿主 **3308** → 容器 3306，避免与本机 3307 实例冲突）+ `app`（启动时自动 `alembic upgrade head` 再起 uvicorn，依赖 db 健康后启动）；`JWT_SECRET` 为必填环境变量。
 
 ## 6. 测试
 
 ```bash
-pytest -q                    # 12 个测试：鉴权、权限隔离、状态机、知识库、Agent 降级、daily 报表
+pytest -q                    # 20 个测试：鉴权、权限隔离、状态机、知识库（检索需登录）、Agent 降级/规则、daily 报表、分页、评估隔离、LLM 重试
 py -3.12 scripts/smoke.py    # 末尾到末尾冒烟：健康检查 → 登录 → 列表 → 分类 → 建议
 
 # 同一套测试在 MySQL 上再跑一遍
@@ -165,13 +167,13 @@ py -3.12 -m pytest tests -q
 | POST | `/api/tickets` | 新建工单，提交后立即做 AI 分类 / 定级 / 分流 |
 | GET | `/api/tickets` | 工单列表（状态 / 分类 / 优先级 / 关键词 / 只看我的 / 分页） |
 | GET | `/api/tickets/{id}` | 工单详情（消息时间线、AI 依据） |
-| PATCH | `/api/tickets/{id}` | 修改状态 / 分派 / 优先级 / 分类（按角色校验） |
+| PATCH | `/api/tickets/{id}` | 修改状态 / 分派 / 优先级 / 分类（按角色校验，客户只能改状态确认关闭） |
 | POST | `/api/tickets/{id}/messages` | 追加消息；采纳 AI 草稿时写 `is_ai_draft=true` |
 | POST | `/api/tickets/{id}/suggest` | 基于工单上下文生成带 `[n]` 引用的建议回复（可拒答） |
 | POST | `/api/tickets/{id}/feedback` | 对 AI 建议 / 回复打分反馈 |
-| POST | `/api/agent/classify` | 仅做分类 + 定级 + 情绪（不写回工单） |
+| POST | `/api/agent/classify` | 仅做分类 + 定级 + 情绪（不写回工单；带 `ticket_id` 时校验存在，否则 404） |
 | GET | `/api/agent/runs` | Agent 运行记录（审计 / 调试） |
-| GET | `/api/kb/search` | 售后政策知识库检索（返回片段与分数） |
+| GET | `/api/kb/search` | 售后政策知识库检索（返回片段与分数，需职员登录） |
 | POST | `/api/kb/ingest` | 导入 Markdown 文档并入库 |
 | POST | `/api/kb/reindex` | 重建知识库索引 |
 | GET | `/api/kb/docs` | 知识库文档列表 |
@@ -186,6 +188,7 @@ py -3.12 -m pytest tests -q
 - **SQLite 起步、MySQL 双跑**：演示零依赖；生产路径用 MySQL 8 + Alembic 迁移（`migrations/`），CI 里 SQLite 与 MySQL 两套测试并行跑。SQLAlchemy 层不写方言特性，切库只改 `DATABASE_URL`；迁移文件由 `alembic revision --autogenerate` 生成、`alembic check` 防止模型漂移。
 - **前端手写 Vue 无构建**：单文件可读可改、本地 vendor 无网络依赖，符合"能看懂、能连接口、能改"的目标；生产可换 Vite + 组件库。
 - **降级优先**：无 Key / 超时 / 429 时规则分类 + 模板回复，并把 `source`、失败原因写进 `agent_runs`，保证演示与 CI 稳定。
+- **安全与健壮性**：`JWT_SECRET` 启动校验（≥32 字节，未设置时生成临时随机串）；CORS 仅允许 `CORS_ORIGINS` 白名单；知识库检索需职员登录；客户不能改优先级/分类；离线评估调用 `log=False` 不写 `AgentRun`、不污染业务报表；LLM 只对 429 / 5xx / 网络异常重试（4xx 立即失败）。
 
 ## 9. 目录结构
 
@@ -204,7 +207,7 @@ ticket_agent/
 ├─ static/             无构建 Vue3 前端（本地 vendor）
 ├─ data/kb/            12 篇售后政策 Markdown
 ├─ scripts/            seed.py / smoke.py / eval.py / mysql_check.py / mysql_init.sql / verify_evidence.py
-├─ tests/              pytest（12 项，SQLite / MySQL 双跑）
+├─ tests/              pytest（20 项，SQLite / MySQL 双跑）
 ├─ eval/results/       分类与引用评估原始 JSON
 ├─ evidence/artifacts/ 指标、MySQL 双跑、pytest 的原始产物
 ├─ Dockerfile · docker-compose.yml（app + mysql:8.0）· .github/workflows/ci.yml
@@ -213,6 +216,7 @@ ticket_agent/
 ## 10. 已知限制 / Roadmap
 
 - [x] MySQL 8 接入：Alembic 迁移、seed、SQLite / MySQL 双跑测试（本地 + CI）
+- [x] 问题清单修复：安全默认值（JWT / CORS / 知识库鉴权 / 客户字段权限）、评估隔离、LLM 重试策略、依赖锁定、compose 端口与 JWT 必填、20 个测试双跑
 - [ ] LangGraph 版本 Agent（对比自研编排的可观测性差异）
 - [ ] MCP Server：把查订单/查政策/建退款暴露为标准工具
 - [ ] MySQL 并发压测与慢查询/索引优化（当前只做了正确性与双跑验证）

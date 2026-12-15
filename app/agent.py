@@ -79,7 +79,7 @@ def _rule_classify(text: str):
     }
 
 
-def classify(db: Session, text: str, ticket_id=None) -> dict:
+def classify(db: Session, text: str, ticket_id=None, log: bool = True) -> dict:
     started = time.time()
     if enabled():
         prompt = (
@@ -110,7 +110,8 @@ def classify(db: Session, text: str, ticket_id=None) -> dict:
             out = _rule_classify(text)
     else:
         out = _rule_classify(text)
-    _log(db, ticket_id, "classify", text, out, int((time.time() - started) * 1000))
+    if log:
+        _log(db, ticket_id, "classify", text, out, int((time.time() - started) * 1000))
     return out
 
 
@@ -119,6 +120,11 @@ def retrieve(db: Session, ticket, last_customer_message="") -> list:
         x for x in [ticket.title, ticket.content, last_customer_message, CATEGORY_CN.get(ticket.category, "")] if x
     )
     return rag.get_retriever(db).search(query, k=RETRIEVE_TOP_K)
+
+
+def should_refuse(hits) -> bool:
+    """统一拒答口径：无检索结果，或最高分低于阈值（run_triage / suggest_reply 共用）。"""
+    return not hits or hits[0]["score"] < RETRIEVE_MIN_SCORE
 
 
 def _template_reply(ticket, hits, refuse):
@@ -138,7 +144,7 @@ def _template_reply(ticket, hits, refuse):
     }
 
 
-def suggest_reply(db: Session, ticket) -> dict:
+def suggest_reply(db: Session, ticket, log: bool = True) -> dict:
     started = time.time()
     last_customer = ""
     for msg in reversed(ticket.messages):
@@ -146,7 +152,7 @@ def suggest_reply(db: Session, ticket) -> dict:
             last_customer = msg.content
             break
     hits = retrieve(db, ticket, last_customer)
-    refuse = not hits or hits[0]["score"] < RETRIEVE_MIN_SCORE
+    refuse = should_refuse(hits)
 
     out = None
     if enabled() and not refuse:
@@ -185,7 +191,8 @@ def suggest_reply(db: Session, ticket) -> dict:
     out["retrieved"] = [
         {"index": i + 1, "doc": h["doc_title"], "score": h["score"], "chunk_id": h["id"]} for i, h in enumerate(hits)
     ]
-    _log(db, ticket.id, "reply", last_customer or ticket.title, out, int((time.time() - started) * 1000))
+    if log:
+        _log(db, ticket.id, "reply", last_customer or ticket.title, out, int((time.time() - started) * 1000))
     return out
 
 
@@ -218,7 +225,8 @@ def decide(ticket, cls: dict, reply: dict) -> dict:
 def run_triage(db: Session, ticket, text: str) -> dict:
     """创建工单时跑一次：分类 + 决策（不生成回复），结果写回工单。"""
     cls = classify(db, text, ticket.id)
-    reply = {"refuse": not rag.get_retriever(db).search(text, k=1)}
+    hits = rag.get_retriever(db).search(text, k=RETRIEVE_TOP_K)
+    reply = {"refuse": should_refuse(hits)}
     dec = decide(ticket, cls, reply)
     ticket.category = cls["category"]
     ticket.priority = cls["priority"]

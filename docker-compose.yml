@@ -9,7 +9,7 @@ services:
       MYSQL_USER: ticket
       MYSQL_PASSWORD: ticket
     ports:
-      - "3307:3306"
+      - "3308:3306"   # 宿主 3308，避免与本机独立 MySQL（3307）冲突；容器内仍是 3306
     volumes:
       - ./data/mysql:/var/lib/mysql
     healthcheck:
@@ -27,7 +27,7 @@ services:
       - "8000:8000"
     environment:
       DATABASE_URL: mysql+pymysql://ticket:ticket@db:3306/ticket_agent?charset=utf8mb4
-      JWT_SECRET: ${JWT_SECRET:-dev-secret-change-me}
+      JWT_SECRET: "${JWT_SECRET:?JWT_SECRET must be set (>=32 bytes) - see .env.example}"
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
       DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-chat}
       LLM_ENABLED: ${LLM_ENABLED:-1}

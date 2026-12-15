@@ -15,7 +15,12 @@ router = APIRouter(prefix="/api/kb", tags=["kb"])
 
 
 @router.get("/search")
-def search(q: str = Query(..., min_length=1), k: int = Query(3, ge=1, le=10), db: Session = Depends(get_db)):
+def search(
+    q: str = Query(..., min_length=1),
+    k: int = Query(3, ge=1, le=10),
+    user=Depends(security.staff_only),
+    db: Session = Depends(get_db),
+):
     hits = rag.get_retriever(db).search(q, k=k)
     return {"query": q, "hits": hits}
 

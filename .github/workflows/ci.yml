@@ -70,6 +70,8 @@ jobs:
 
   docker:
     runs-on: ubuntu-latest
+    env:
+      JWT_SECRET: ci-compose-secret-0123456789-abcdef-xyz
     steps:
       - uses: actions/checkout@v4
       - name: Build image

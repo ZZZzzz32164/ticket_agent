@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
-from .config import BASE_DIR
+from .config import BASE_DIR, CORS_ORIGINS
 from .db import SessionLocal, engine, init_db
 from .routers import agent_api, auth, kb, stats, tickets
 
@@ -28,7 +28,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="售后工单智能处理平台", version="1.0.0", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

@@ -37,7 +37,7 @@ BASELINE = {
     "reply_citation_valid_rate": 1.0,
     "auto_resolve_rate": 0.6,
     "adopt_rate": 0.6923,
-    "tests_passed": 11,
+    "tests_passed": 20,
     "endpoints": 19,
     "tables": 8,
 }
@@ -129,15 +129,36 @@ def main() -> int:
         "docker-compose.yml：db(mysql:8.0) + app(alembic upgrade head → uvicorn)",
     )
     check(
+        "compose 端口避冲突且强制 JWT_SECRET",
+        "3308:3306" in compose and "JWT_SECRET:?" in compose,
+        "docker-compose.yml：db 映射宿主 3308；JWT_SECRET 未设置时 compose 直接报错",
+    )
+    check(
         "Alembic 迁移可用（ini + versions）",
         (ROOT / "alembic.ini").exists() and bool(list((ROOT / "migrations" / "versions").glob("*.py"))),
         "alembic.ini + migrations/versions/*.py",
     )
     req = (ROOT / "requirements.txt").read_text(encoding="utf-8")
-    check("依赖含 pymysql / alembic / cryptography", all(k in req for k in ("pymysql", "alembic", "cryptography")),
+    check("依赖含 pymysql / alembic / cryptography", all(k in req.lower() for k in ("pymysql", "alembic", "cryptography")),
           "requirements.txt")
+    deps = [line.strip() for line in req.splitlines() if line.strip() and not line.strip().startswith("#")]
+    check(
+        "requirements 依赖版本全部锁定（==）",
+        bool(deps) and all("==" in line for line in deps) and not any(">=" in line for line in deps),
+        f"{len(deps)} 个直接依赖全部 == 锁定",
+    )
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     check("README 链接证据链", "docs/EVIDENCE.md" in readme, "README.md")
+    config_py = (ROOT / "app" / "config.py").read_text(encoding="utf-8")
+    main_py = (ROOT / "app" / "main.py").read_text(encoding="utf-8")
+    check(
+        "安全默认值：JWT 启动校验 + CORS 白名单",
+        "CORS_ORIGINS" in config_py
+        and 'allow_origins=["*"]' not in main_py
+        and "dev-secret-please-change" not in config_py
+        and "JWT_SECRET 长度不足" in config_py,
+        "config.py：JWT_SECRET 为空生成临时随机密钥、<32 字节启动报错；main.py 使用 CORS_ORIGINS 白名单",
+    )
 
     pytest_txt = ROOT / "evidence" / "artifacts" / "pytest.txt"
     if pytest_txt.exists():
@@ -149,7 +170,8 @@ def main() -> int:
                 break
             except UnicodeDecodeError:
                 continue
-        check("pytest 记录为 12 passed", "12 passed" in content, "evidence/artifacts/pytest.txt")
+        expected = f"{BASELINE['tests_passed']} passed"
+        check("pytest 记录为 20 passed", expected in content, "evidence/artifacts/pytest.txt")
 
     # 3.1) MySQL 双跑证据
     mysql_check = ROOT / "evidence" / "artifacts" / "mysql_check.json"
@@ -171,7 +193,7 @@ def main() -> int:
               json.dumps(hm, ensure_ascii=False))
     pytest_mysql = ROOT / "evidence" / "artifacts" / "pytest_mysql.txt"
     if pytest_mysql.exists():
-        check("MySQL 上 pytest 12 passed", "12 passed" in pytest_mysql.read_text(encoding="utf-8"),
+        check("MySQL 上 pytest 20 passed", "20 passed" in pytest_mysql.read_text(encoding="utf-8"),
               "evidence/artifacts/pytest_mysql.txt")
     alembic_txt = ROOT / "evidence" / "artifacts" / "alembic_mysql.txt"
     if alembic_txt.exists():

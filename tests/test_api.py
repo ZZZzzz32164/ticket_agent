@@ -77,7 +77,10 @@ def test_kb_ingest_and_search(client, staff):
         json={"title": "测试政策", "content": "质量问题退货由商家承担来回运费，上限二十元。"},
     )
     assert r.status_code == 200, r.text
+    # 知识库检索需要登录（员工），未登录 401
     r = client.get("/api/kb/search", params={"q": "质量问题 运费 谁承担"})
+    assert r.status_code == 401
+    r = client.get("/api/kb/search", params={"q": "质量问题 运费 谁承担"}, headers=staff["agent1"])
     assert r.status_code == 200
     assert r.json()["hits"], "应该有检索结果"
     # 普通客服不能录入知识库
@@ -91,12 +94,21 @@ def test_agent_suggest_refuses_without_kb(client, customer, staff):
         headers=staff["boss"],
         json={"title": "无关政策", "content": "本条款仅说明会员等级权益，不涉及任何售后处理。"},
     )
-    r = client.post("/api/tickets", headers=customer, json={"title": "量子纠缠发生器坏了", "content": "这台机器出现量子退相干"})
+    # 用 BM25 完全命不中的描述触发拒答（"坏了" 这类常见词会被政策文档弱命中，不适合做拒答用例）
+    r = client.post(
+        "/api/tickets",
+        headers=customer,
+        json={"title": "zzzzqqqq", "content": "xxyyzz wwvvuu"},
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["ticket"]["ai_decision"] == "escalate"
     tid = r.json()["ticket"]["id"]
     r = client.post("/api/tickets/%d/suggest" % tid, headers=staff["agent1"])
     assert r.status_code == 200, r.text
     data = r.json()
     assert "draft" in data
+    assert data["draft"]["refuse"] is True
+    assert data["decision"]["decision"] == "escalate"
 
 
 def test_stats_overview(client, staff):
@@ -166,3 +178,56 @@ def test_stats_daily_buckets_by_date(client, staff, customer):
         assert rows[day]["closed"] == before[day]["closed"] + 1
     # 客户无权查看报表
     assert client.get("/api/stats/daily", headers=customer).status_code == 403
+
+
+def test_agent_classify_validates_ticket_id(client, staff):
+    """MySQL 外键会拦非法 ticket_id，因此入口必须先校验并返回 404 而不是 500。"""
+    r = client.post(
+        "/api/agent/classify",
+        headers=staff["agent1"],
+        json={"text": "我要退款", "ticket_id": 999999},
+    )
+    assert r.status_code == 404
+    r = client.post("/api/agent/classify", headers=staff["agent1"], json={"text": "我要退款"})
+    assert r.status_code == 200
+    assert r.json()["category"] == "refund"
+
+
+def test_customer_cannot_change_priority_or_category(client, customer):
+    r = client.post("/api/tickets", headers=customer, json={"title": "客户改字段测试", "content": "测试内容"})
+    tid = r.json()["ticket"]["id"]
+    assert client.patch("/api/tickets/%d" % tid, headers=customer, json={"priority": "high"}).status_code == 403
+    assert client.patch("/api/tickets/%d" % tid, headers=customer, json={"category": "refund"}).status_code == 403
+
+
+def test_agent_calls_can_skip_run_log(client, customer):
+    """离线评估传 log=False：分类 / 建议回复不写 AgentRun，不污染业务报表指标。"""
+    from app import agent
+    from app.db import SessionLocal
+    from app.models import AgentRun, Ticket
+
+    r = client.post("/api/tickets", headers=customer, json={"title": "免日志调用", "content": "退款多久到账"})
+    tid = r.json()["ticket"]["id"]
+    db = SessionLocal()
+    try:
+        before = db.query(AgentRun).count()
+        t = db.get(Ticket, tid)
+        agent.classify(db, "测试分类", ticket_id=tid, log=False)
+        agent.suggest_reply(db, t, log=False)
+        assert db.query(AgentRun).count() == before
+    finally:
+        db.close()
+
+
+def test_tickets_pagination(client, staff):
+    r = client.get("/api/tickets", params={"page": 1, "page_size": 2}, headers=staff["agent1"])
+    assert r.status_code == 200
+    body = r.json()
+    assert body["total"] >= 2
+    assert len(body["items"]) == 2
+    assert body["page"] == 1 and body["page_size"] == 2
+    r2 = client.get("/api/tickets", params={"page": 2, "page_size": 2}, headers=staff["agent1"])
+    assert r2.status_code == 200
+    ids1 = {t["id"] for t in body["items"]}
+    ids2 = {t["id"] for t in r2.json()["items"]}
+    assert ids1.isdisjoint(ids2)

@@ -39,7 +39,7 @@ def evaluate_classify(db, limit=0):
     latencies = []
     for t in tickets:
         t0 = time.time()
-        pred = agent.classify(db, t.title + "\n" + t.content, ticket_id=None)
+        pred = agent.classify(db, t.title + "\n" + t.content, ticket_id=None, log=False)
         latencies.append(time.time() - t0)
         gold = t.category
         if pred["source"] == "rule":
@@ -84,7 +84,7 @@ def evaluate_reply(db, limit=8):
     results = []
     for t in sample:
         t0 = time.time()
-        draft = agent.suggest_reply(db, t)
+        draft = agent.suggest_reply(db, t, log=False)
         latency = int((time.time() - t0) * 1000)
         cited = [c["index"] for c in draft.get("citations", [])]
         indexes = [int(i) for i in CITE.findall(draft["content"])]

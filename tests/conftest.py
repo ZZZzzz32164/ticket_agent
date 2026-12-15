@@ -13,7 +13,7 @@ else:
     _tmp = tempfile.mkdtemp(prefix="ticket_agent_test_")
     os.environ["DATABASE_URL"] = "sqlite:///" + os.path.join(_tmp, "test.db").replace("\\", "/")
 os.environ["LLM_ENABLED"] = "0"
-os.environ["JWT_SECRET"] = "test-secret"
+os.environ["JWT_SECRET"] = "test-secret-for-pytest-0123456789abcdef"
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
