@@ -360,7 +360,7 @@
       </div>
 
       <div class="actions-row" v-if="isStaff">
-        <el-button type="primary" :loading="suggestLoading" @click="runSuggest">✦ AI 建议回复</el-button>
+        <el-button type="primary" :loading="suggestLoading" @click="runSuggest">AI 建议回复</el-button>
         <el-button v-if="!current.assignee_id" @click="claim">认领工单</el-button>
         <el-select v-if="isSupervisor || isStaff" v-model="assigneeTo" placeholder="分派给…" size="small" style="width:150px" @change="assignTo">
           <el-option v-for="u in staffUsers" :key="u.id" :label="u.name" :value="u.id"></el-option>
