@@ -1,9 +1,9 @@
-"""自检脚本：把 README 里的关键数字与仓库产物对一遍，输出 PASS/FAIL 表。
+"""核对脚本：把 README 里的关键数字与仓库产物对一遍，输出 PASS/FAIL 表。
 
 用法：
-    py -3.12 -m scripts.verify_evidence          # 静态检查（默认）
-    py -3.12 -m scripts.verify_evidence --live   # 额外检查本地服务 /health 与 /api/stats
-    py -3.12 -m scripts.verify_evidence --tests  # 额外真实跑一遍 pytest
+    py -3.12 -m scripts.check_metrics          # 静态检查（默认）
+    py -3.12 -m scripts.check_metrics --live   # 额外检查本地服务 /health 与 /api/stats
+    py -3.12 -m scripts.check_metrics --tests  # 额外真实跑一遍 pytest
 
 退出码：全部 PASS 时为 0，否则为 1。
 """
@@ -148,7 +148,7 @@ def main() -> int:
         f"{len(deps)} 个直接依赖全部 == 锁定",
     )
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    check("README 链接验证文档", "docs/EVIDENCE.md" in readme, "README.md")
+    check("README 链接验证文档", "docs/VERIFICATION.md" in readme, "README.md")
     config_py = (ROOT / "app" / "config.py").read_text(encoding="utf-8")
     main_py = (ROOT / "app" / "main.py").read_text(encoding="utf-8")
     check(
@@ -160,7 +160,7 @@ def main() -> int:
         "config.py：JWT_SECRET 为空生成临时随机密钥、<32 字节启动报错；main.py 使用 CORS_ORIGINS 白名单",
     )
 
-    pytest_txt = ROOT / "evidence" / "artifacts" / "pytest.txt"
+    pytest_txt = ROOT / "verification" / "artifacts" / "pytest.txt"
     if pytest_txt.exists():
         raw = pytest_txt.read_bytes()
         content = ""
@@ -171,10 +171,10 @@ def main() -> int:
             except UnicodeDecodeError:
                 continue
         expected = f"{BASELINE['tests_passed']} passed"
-        check("pytest 记录为 20 passed", expected in content, "evidence/artifacts/pytest.txt")
+        check("pytest 记录为 20 passed", expected in content, "verification/artifacts/pytest.txt")
 
-    # 3.1) MySQL 双跑证据
-    mysql_check = ROOT / "evidence" / "artifacts" / "mysql_check.json"
+    # 3.1) MySQL 双跑检查
+    mysql_check = ROOT / "verification" / "artifacts" / "mysql_check.json"
     if mysql_check.exists():
         mc = json.loads(mysql_check.read_text(encoding="utf-8"))
         rows = mc.get("row_counts", {})
@@ -186,24 +186,24 @@ def main() -> int:
             and rows.get("tickets") == 26,
             f"MySQL {mc.get('version')} 库 {mc.get('current_db')} 表 {len(mc.get('tables', []))} Alembic {mc.get('alembic_version')}",
         )
-    health_mysql = ROOT / "evidence" / "artifacts" / "health_mysql.json"
+    health_mysql = ROOT / "verification" / "artifacts" / "health_mysql.json"
     if health_mysql.exists():
         hm = json.loads(health_mysql.read_text(encoding="utf-8"))
         check("/health 在 MySQL 上返回 db=mysql", hm.get("db") == "mysql" and hm.get("db_ok") is True,
               json.dumps(hm, ensure_ascii=False))
-    pytest_mysql = ROOT / "evidence" / "artifacts" / "pytest_mysql.txt"
+    pytest_mysql = ROOT / "verification" / "artifacts" / "pytest_mysql.txt"
     if pytest_mysql.exists():
         check("MySQL 上 pytest 20 passed", "20 passed" in pytest_mysql.read_text(encoding="utf-8"),
-              "evidence/artifacts/pytest_mysql.txt")
-    alembic_txt = ROOT / "evidence" / "artifacts" / "alembic_mysql.txt"
+              "verification/artifacts/pytest_mysql.txt")
+    alembic_txt = ROOT / "verification" / "artifacts" / "alembic_mysql.txt"
     if alembic_txt.exists():
         text = alembic_txt.read_text(encoding="utf-8", errors="replace")
         check("alembic current=head 且 check 无漂移",
               "e5475ec4e04c (head)" in text and "No new upgrade operations detected" in text,
-              "evidence/artifacts/alembic_mysql.txt")
+              "verification/artifacts/alembic_mysql.txt")
 
     # 4) 业务演示指标（种子数据，非线上）
-    stats_file = ROOT / "evidence" / "artifacts" / "stats_overview.json"
+    stats_file = ROOT / "verification" / "artifacts" / "stats_overview.json"
     if stats_file.exists():
         stats = json.loads(stats_file.read_text(encoding="utf-8"))["stats_overview"]
         check("自动解决率 = 60%", abs(stats.get("auto_resolve_rate", 0) - 0.6) < 1e-6,

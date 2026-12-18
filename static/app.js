@@ -53,7 +53,7 @@ const vm = createApp({
     menus() {
       const list = [{ key: "board", label: "工单工作台", icon: "▤", hint: "" }];
       if (this.isStaff) list.push({ key: "report", label: "运营报表", icon: "◫", hint: "AI 效果与业务指标" });
-      if (this.isStaff) list.push({ key: "kb", label: "知识库", icon: "◈", hint: "检索质量自检" });
+      if (this.isStaff) list.push({ key: "kb", label: "知识库", icon: "◈", hint: "检索质量检查" });
       return list;
     },
     currentMenu() {

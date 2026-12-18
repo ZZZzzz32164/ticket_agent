@@ -6,8 +6,8 @@
 
 技术栈：**Python · FastAPI · SQLAlchemy · MySQL 8 / SQLite（Alembic 迁移）· Vue3 + Element Plus · DeepSeek API · pytest · Docker**
 
-> 指标与复现记录见 [docs/EVIDENCE.md](docs/EVIDENCE.md)：各数字对应的代码位置、原始输出与复现命令。
-> 自检脚本：`python -m scripts.verify_evidence`（可选 `--tests` 真实跑测试、`--live` 校验运行中的服务）。
+> 指标与复现记录见 [docs/VERIFICATION.md](docs/VERIFICATION.md)：各数字对应的代码位置、原始输出与复现命令。
+> 指标核对脚本：`python -m scripts.check_metrics`（可选 `--tests` 真实跑测试、`--live` 校验运行中的服务）。
 
 ![工单工作台](docs/shot_board.png)
 ![AI 建议回复与引用溯源](docs/shot_detail.png)
@@ -81,7 +81,7 @@ flowchart LR
 | AI 建议采纳率（演示数据） | **69.2%**（9/13） | 同上 |
 | 单元 + 接口测试 | **20 passed**（SQLite / MySQL 双跑） | `pytest -q` |
 
-说明：演示数据为 26 条模拟工单 + 12 篇政策文档（`scripts/seed.py`、`data/kb/`），指标用于展示评估方法与链路有效性，不代表线上效果。上述指标在 **SQLite** 种子库上测得；**MySQL 8** 上同一套迁移 + seed + 测试的实测结果见 [docs/EVIDENCE.md](docs/EVIDENCE.md) 第 1.9 节。
+说明：演示数据为 26 条模拟工单 + 12 篇政策文档（`scripts/seed.py`、`data/kb/`），指标用于展示评估方法与链路有效性，不代表线上效果。上述指标在 **SQLite** 种子库上测得；**MySQL 8** 上同一套迁移 + seed + 测试的实测结果见 [docs/VERIFICATION.md](docs/VERIFICATION.md) 第 1.9 节。
 
 ## 5. 快速开始
 
@@ -114,8 +114,8 @@ py -3.12 -m uvicorn app.main:app --port 8000
 
 macOS / Linux 把 `$env:DATABASE_URL=...` 换成 `export DATABASE_URL=...`。
 
-- 迁移自检：`py -3.12 -m alembic current`（应为 `e5475ec4e04c (head)`）、`alembic check`（应输出 `No new upgrade operations detected.`）
-- 库表自检：`py -3.12 -m scripts.mysql_check`（版本 / 表清单 / 各表行数 / Alembic 版本）
+- 迁移检查：`py -3.12 -m alembic current`（应为 `e5475ec4e04c (head)`）、`alembic check`（应输出 `No new upgrade operations detected.`）
+- 库表检查：`py -3.12 -m scripts.mysql_check`（版本 / 表清单 / 各表行数 / Alembic 版本）
 - 双跑测试：`$env:TEST_DATABASE_URL="mysql+pymysql://ticket:ticket@127.0.0.1:3307/ticket_agent_test?charset=utf8mb4"; py -3.12 -m pytest tests -q`
 
 > MySQL 数据与日志全部落在 `D:\MySQL`（可改），不占 C 盘；Windows 下用 `mysqld --defaults-file=D:\MySQL\my.ini` 启动，库为 `ticket_agent` / `ticket_agent_test`，账号 `ticket/ticket`。
@@ -206,10 +206,10 @@ ticket_agent/
 ├─ alembic.ini          迁移配置（从 app.config.DB_URL 读取连接）
 ├─ static/             无构建 Vue3 前端（本地 vendor）
 ├─ data/kb/            12 篇售后政策 Markdown
-├─ scripts/            seed.py / smoke.py / eval.py / mysql_check.py / mysql_init.sql / verify_evidence.py
+├─ scripts/            seed.py / smoke.py / eval.py / mysql_check.py / mysql_init.sql / check_metrics.py
 ├─ tests/              pytest（20 项，SQLite / MySQL 双跑）
 ├─ eval/results/       分类与引用评估原始 JSON
-├─ evidence/artifacts/ 指标、MySQL 双跑、pytest 的原始产物
+├─ verification/artifacts/ 指标、MySQL 双跑、pytest 的原始产物
 ├─ Dockerfile · docker-compose.yml（app + mysql:8.0）· .github/workflows/ci.yml
 ```
 

@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
-"""MySQL 运行自检：版本、Alembic 版本、表清单、各表行数。
+"""MySQL 运行检查：版本、Alembic 版本、表清单、各表行数。
 
 用法：
     DATABASE_URL="mysql+pymysql://ticket:ticket@127.0.0.1:3307/ticket_agent?charset=utf8mb4" \
-        py -3.12 -m scripts.mysql_check --out evidence/artifacts/mysql_check.json
+        py -3.12 -m scripts.mysql_check --out verification/artifacts/mysql_check.json
 """
 import argparse
 import json
