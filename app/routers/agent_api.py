@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Agent 观测接口：单独分类、查看运行记录（给面试演示用）。"""
+"""Agent 接口：单独分类、查看运行记录。"""
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 

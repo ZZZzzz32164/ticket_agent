@@ -1,4 +1,4 @@
-"""一键自检：把简历/README 里的关键数字与仓库产物对一遍，输出 PASS/FAIL 表。
+"""自检脚本：把 README 里的关键数字与仓库产物对一遍，输出 PASS/FAIL 表。
 
 用法：
     py -3.12 -m scripts.verify_evidence          # 静态检查（默认）
@@ -22,7 +22,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 BASE = os.getenv("DEMO_BASE", "http://127.0.0.1:8000")
 
-# Windows 控制台默认 GBK，打印 ✅ 会炸；统一走 UTF-8
+# 控制台默认编码可能是 GBK，中文输出统一走 UTF-8
 for _stream in (sys.stdout, sys.stderr):
     if hasattr(_stream, "reconfigure"):
         try:
@@ -30,7 +30,7 @@ for _stream in (sys.stdout, sys.stderr):
         except Exception:  # noqa: BLE001
             pass
 
-# 简历/README 中对外承诺的基线数字
+# README / 文档中记录的基线数字
 BASELINE = {
     "classification_accuracy": 0.8077,
     "classification_macro_f1": 0.7521,
@@ -84,7 +84,7 @@ def main() -> int:
     tables = count_tables()
     check("数据表数 = 8", tables == BASELINE["tables"], f"实际 {tables}（app/models.py __tablename__ 计数）")
 
-    # 2) 评估产物与简历数字
+    # 2) 评估产物与基线数字
     ev = latest_eval()
     if not ev:
         check("存在评估结果 JSON", False, "eval/results/eval_*.json 缺失，请先运行 scripts.eval")
@@ -96,12 +96,12 @@ def main() -> int:
         f1 = cls.get("macro_f1")
         cite = rep.get("citation_valid_rate")
         check(
-            "分类准确率与简历一致（±0.05）",
+            "分类准确率与基线一致（±0.05）",
             isinstance(acc, (int, float)) and abs(acc - BASELINE["classification_accuracy"]) <= 0.05,
             f"{ev.name}: accuracy={acc}（基线 {BASELINE['classification_accuracy']}）",
         )
         check(
-            "分类宏 F1 与简历一致（±0.05）",
+            "分类宏 F1 与基线一致（±0.05）",
             isinstance(f1, (int, float)) and abs(f1 - BASELINE["classification_macro_f1"]) <= 0.05,
             f"{ev.name}: macro_f1={f1}（基线 {BASELINE['classification_macro_f1']}）",
         )
@@ -148,7 +148,7 @@ def main() -> int:
         f"{len(deps)} 个直接依赖全部 == 锁定",
     )
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    check("README 链接证据链", "docs/EVIDENCE.md" in readme, "README.md")
+    check("README 链接验证文档", "docs/EVIDENCE.md" in readme, "README.md")
     config_py = (ROOT / "app" / "config.py").read_text(encoding="utf-8")
     main_py = (ROOT / "app" / "main.py").read_text(encoding="utf-8")
     check(
@@ -255,7 +255,7 @@ def main() -> int:
     print("| # | 检查项 | 结果 | 说明 |")
     print("|---|---|---|---|")
     for i, (name, ok, detail) in enumerate(RESULTS, 1):
-        mark = "✅ PASS" if ok else "❌ FAIL"
+        mark = "PASS" if ok else "FAIL"
         print(f"| {i} | {name} | {mark} | {detail.replace('|', '/')} |")
     failed = [r for r in RESULTS if not r[1]]
     print()

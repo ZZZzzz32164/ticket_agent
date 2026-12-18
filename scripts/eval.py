@@ -4,7 +4,7 @@
 用法：
     py -3.12 scripts/eval.py                      # 全量分类 + 8 条回复评估
     py -3.12 scripts/eval.py --classify-limit 10  # 只评估 10 条（省 token）
-结果写到 eval/results/eval_<时间戳>.json，并打印摘要，便于写进 README / 简历。
+结果写到 eval/results/eval_<时间戳>.json，并打印摘要。
 """
 import argparse
 import json

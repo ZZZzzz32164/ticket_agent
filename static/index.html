@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>客服工单智能处理平台</title>
 <script>
-  // 调试期错误兜底：JS 异常直接显示在页面上，便于无控制台环境下定位
+  // 页面级 JS 异常提示，便于排查前端脚本错误
   window.addEventListener("error", function (e) {
     var d = document.createElement("pre");
     d.style.cssText = "position:fixed;top:0;left:0;right:0;z-index:99999;background:#fef2f2;color:#b91c1c;padding:10px 14px;margin:0;font-size:12px;white-space:pre-wrap";

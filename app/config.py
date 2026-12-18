@@ -42,7 +42,7 @@ DEEPSEEK_BASE_URL = os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com")
 DEEPSEEK_MODEL = os.getenv("DEEPSEEK_MODEL", "deepseek-chat")
 LLM_ENABLED = os.getenv("LLM_ENABLED", "1") != "0"
 
-# 自动/建议/转人工 的决策阈值（可在 .env 覆盖，面试时可讲"为什么是这三个数"）
+# 自动/建议/转人工 的决策阈值（可在 .env 覆盖）
 AUTO_CONFIDENCE = float(os.getenv("AUTO_CONFIDENCE", "0.80"))
 AUTO_MAX_AMOUNT = float(os.getenv("AUTO_MAX_AMOUNT", "300"))
 RETRIEVE_TOP_K = int(os.getenv("RETRIEVE_TOP_K", "3"))
